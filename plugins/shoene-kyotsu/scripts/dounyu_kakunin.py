@@ -116,8 +116,8 @@ def auto_checks(work, plans):
     """[(OK か, 名前, 入れ方)]"""
     res = []
     res.append((sys.version_info >= (3, 9), f"Python 3.9 以上（今は {sys.version.split()[0]}）", "python.org から Python を入れ直す"))
-    miss = [n for m, n in (("fitz", "pymupdf"), ("yaml", "pyyaml"), ("openpyxl", "openpyxl")) if importlib.util.find_spec(m) is None]
-    res.append((not miss, "Python の部品（pymupdf・pyyaml・openpyxl）", "Claude に「部品を入れて」と頼む（Claude が説明してから入れます。「許可」を押すだけ）"))
+    miss = [n for m, n in (("fitz", "pymupdf"), ("yaml", "pyyaml"), ("openpyxl", "openpyxl"), ("docx", "python-docx")) if importlib.util.find_spec(m) is None]
+    res.append((not miss, "Python の部品（pymupdf・pyyaml・openpyxl・python-docx）", "Claude に「部品を入れて」と頼む（Claude が説明してから入れます。「許可」を押すだけ）"))
     res.append((shutil.which("git") is not None, "Git for Windows", "git-scm.com から入れる"))
     fonts = os.environ.get("HIROI_FONT_DIR", r"C:\Windows\Fonts")
     res.append((os.path.exists(os.path.join(fonts, "YuGothM.ttc")), "游ゴシック（Windows に入っている文字）", "Windows の設定 → フォント で游ゴシックを確かめる"))

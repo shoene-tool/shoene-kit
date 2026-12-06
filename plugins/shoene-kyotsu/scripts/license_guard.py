@@ -3,7 +3,7 @@
 
 契約人数を超えている・ライセンスキーが無い／合わないときは、すべての道具（ファイルの書き込み・コマンド・ブラウザなど）を止める。
 段の止め：拾い図 → 設計図書の根拠の頁 → 赤枠の仕様書 がそろい、計算に使う値すべてに根拠の頁がある（konkyo.py check の通行証）までは、
-計算の段（ブラウザでの WEBプログラムの操作・公式入力シートへの書き込み・02_計算結果 への保存）に進ませない。
+計算の段（ブラウザでの WEBプログラムの操作・公式入力シートへの書き込み・計算書のフォルダ（【AI出力】03_・04_）への保存）に進ませない。
 止めている間にできるのは、読むことと、人数を減らすための操作（役割ファイルの削除、社員一覧・ライセンスキーの書き換え）だけ。
 省エネの作業フォルダ（省エネ設定/ がある所）でだけ働く。
 
@@ -95,7 +95,8 @@ def record_touch(tool, inp):
 
 BROWSER_ACT = ("navigate", "computer", "form_input", "javascript_tool", "javascript_exec", "browser_batch", "file_upload")
 READ_CMD = re.compile(r"\s*(ls|dir|Get-ChildItem|gci|cat|type|Get-Content|gc|Test-Path)\b")
-GATE_HOW = ("段の順番：①拾い図（【AI出力】/00_拾い図）→ ②設計図書の根拠の頁（【AI出力】/03_根拠資料）→ ③赤枠の仕様書（【AI出力】/04_仕様書）→ ④計算。"
+GATE_HOW = ("段の順番：①拾い図（【AI出力】05_拾い図）→ ②設計図書の根拠の頁（【AI出力】02_設計図書）→ ③赤枠の仕様書（【AI出力】06_仕様書）"
+            "→ ④計算（【AI出力】03_外皮計算書・03_モデル建物法計算書・03_標準入力法計算書・04_イチエネ計算書）→ ⑤書類（【AI出力】01_書類）。"
             "konkyo.py で list（根拠が要る値の一覧）→ 根拠対応表に資料・頁を埋める → make（根拠の頁の PDF）→ check（照らす）を行い、"
             "「段がそろった」と出てから計算に進む：python -I ${CLAUDE_PLUGIN_ROOT}/scripts/konkyo.py check <案件フォルダ>")
 
@@ -113,14 +114,27 @@ def tokens(cmd):
     return out + rest.split()
 
 
+CALC_WORDS = tuple(konkyo.CALC_STAGES)
+
+
+def stage_of(t):
+    """場所の中の「【AI出力】<段>」の段の名前（無ければ None、決まっていない名前は ""）。"""
+    t = t.replace("\\", "/")
+    if konkyo.AI not in t:
+        return None
+    after = t.split(konkyo.AI, 1)[1]
+    first = after.split("/")[0]
+    return first if first in konkyo.STAGES else ("" if first or after else None)
+
+
 def calc_cases(tool, inp, work):
-    """02_計算結果（【AI出力】・【格納】）を書く・移す操作なら、その案件フォルダの一覧を返す。None は関係なし。
+    """計算書のフォルダ（【AI出力】03_〜・04_イチエネ計算書）を書く・移す操作なら、その案件フォルダの一覧を返す。None は関係なし。
     案件の分からない（場所の書き方が足りない）ときは [""]。"""
     if tool in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
         toks = [str(inp.get("file_path", "")) + str(inp.get("notebook_path", ""))]
     elif tool in ("Bash", "PowerShell"):
         cmd = str(inp.get("command", ""))
-        if "02_計算結果" not in cmd:
+        if not any(w in cmd for w in CALC_WORDS):
             return None
         if READ_CMD.match(cmd) and not re.search(r"[;&|`<>\n]", cmd):
             return None  # 中を見るだけ
@@ -129,48 +143,46 @@ def calc_cases(tool, inp, work):
         return None
     cases = []
     for t in toks:
-        if "02_計算結果" not in t:
+        if not any(w in t for w in CALC_WORDS):
             continue
         t = t.replace("\\", "/")
-        if "【AI出力】" in t:
-            c = t.split("【AI出力】")[0]
-        elif "【格納】02_計算結果" in t:
-            c = t.split("【格納】02_計算結果")[0]
-        else:
+        if stage_of(t) not in CALC_WORDS:
             cases.append("")
             continue
-        c = c.rstrip("/")
+        c = t.split(konkyo.AI)[0].rstrip("/")
         cases.append(os.path.normcase(os.path.realpath(os.path.join(work, c))) if c else "")
     return cases or None
 
 
-AI_SUBS = ("00_拾い図", "01_集計表", "02_計算結果", "03_根拠資料", "04_仕様書")
-MKDIR = re.compile(r"(^|[\s;&|(])(mkdir|md|New-Item|ni)\b|makedirs|\.mkdir\(", re.I)
+AI_SUBS = konkyo.STAGES
+NAMES = "・".join(konkyo.AI + x for x in AI_SUBS)
+
+
+def bad_stage_msg(name):
+    return (f"案件フォルダの直下に置ける段のフォルダは {NAMES} だけです（「{konkyo.AI}{name}」は決まった名前ではありません。"
+            "「【AI出力】/05_拾い図」のように間に / を入れる形も使いません）。")
 
 
 def folder_gate(tool, inp):
-    """段のフォルダは、その段の資料を置くときに作る。まだ来ていない段のフォルダ（空のフォルダ）を先に作らせない。
-    【AI出力】の中は決まった名前（AI_SUBS）だけ。【格納】は人が確かめて移す所なので Claude は書かない。止めるときは理由を返す。"""
+    """段のフォルダは案件フォルダの直下の「【AI出力】<番号_名前>」だけ（case_folder.py が案件を作るときに作る）。
+    決まっていない名前（【AI出力】質疑回答・版ごとのフォルダなど）には書かせない。【格納】は使わない。止めるときは理由を返す。"""
     if tool in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
         p = (str(inp.get("file_path", "")) + str(inp.get("notebook_path", ""))).replace("\\", "/")
-        if "【格納】" in p:
-            return "【格納】のフォルダは、人が確かめて移す所です。Claude は書きません（作ったものは【AI出力】に置く）。"
-        if "【AI出力】" in p:
-            rest = p.split("【AI出力】", 1)[1].strip("/").split("/")
-            if len(rest) < 2 or rest[0] not in AI_SUBS:
-                return f"【AI出力】の中に置けるのは {'・'.join(AI_SUBS)} だけです（「{rest[0]}」は決まった段のフォルダではありません）。"
-        return ""
-    if tool in ("Bash", "PowerShell"):
+        toks = [p]
+    elif tool in ("Bash", "PowerShell"):
         cmd = str(inp.get("command", ""))
-        if ("【AI出力】" in cmd or "【格納】" in cmd) and MKDIR.search(cmd):
-            return ("段のフォルダを先に作らないでください。フォルダは、その段の資料を置くときに（資料を書くと同時に）できます。"
-                    "まだ来ていない段（質疑回答・提出など）のフォルダは作りません。")
-        for t in tokens(cmd):
-            t = t.replace("\\", "/")
-            if "【AI出力】" in t and not READ_CMD.match(cmd):
-                sub = t.split("【AI出力】", 1)[1].strip("/").split("/")[0]
-                if sub and sub not in AI_SUBS:
-                    return f"【AI出力】の中に置けるのは {'・'.join(AI_SUBS)} だけです（「{sub}」は決まった段のフォルダではありません）。"
+        if READ_CMD.match(cmd) and not re.search(r"[;&|`<>\n]", cmd):
+            return ""
+        toks = [t.replace("\\", "/") for t in tokens(cmd)]
+    else:
+        return ""
+    for t in toks:
+        if "【格納】" in t and not (tool in ("Bash", "PowerShell") and READ_CMD.match(str(inp.get("command", "")))):
+            return "【格納】のフォルダは使いません。作ったものは案件フォルダ直下の【AI出力】<番号_名前> に置いたままにします。"
+        st = stage_of(t)
+        if st == "":
+            after = t.split(konkyo.AI, 1)[1]
+            return bad_stage_msg(after.split("/")[0] or "/" + after.lstrip("/").split("/")[0])
     return ""
 
 
@@ -197,11 +209,11 @@ def step_gate(tool, inp, work):
     if cases is None:
         return ""
     if "" in cases:
-        return "02_計算結果 への書き込みは、案件フォルダから省かずに場所を書いてください（どの案件か照らせないため止めました）。"
+        return "計算書のフォルダ（【AI出力】03_・04_）への書き込みは、案件フォルダから省かずに場所を書いてください（どの案件か照らせないため止めました）。"
     ok = konkyo.valid_passes(work)
     bad = [c for c in cases if c not in ok]
     if bad:
-        return f"{os.path.basename(bad[0])} は段がそろっていないため、02_計算結果（計算の段）に書けません。"
+        return f"{os.path.basename(bad[0])} は段がそろっていないため、計算書のフォルダ（【AI出力】03_・04_。計算の段）に書けません。"
     return ""
 
 

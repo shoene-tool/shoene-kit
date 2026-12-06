@@ -27,7 +27,12 @@ FONT = {k: fitz.Font(fontfile=v) for k, v in FONTFILE.items()}
 DS_NAME = {"M": "游ゴシック Medium", "B": "游ゴシック Bold"}
 MINSIZE = 8          # 文字はできるだけ 8pt 以上
 PAD = 2.5
+DIM_SIZE = 6         # 図面の中の寸法（外壁の長さ・開口部の寸法）は 6pt（01 の 3.3b）
+DIM_PAD = 1.2        # その箱の余白
 LH = 1.3             # 行の高さ（文字の大きさの倍）
+# 注釈の作者（PDF の注釈の「作成者」）。事務所で決めた短い名前（例：事務所の略称）を環境変数 HIROI_AUTHOR に入れる。
+# 人の名前・AI の名前は入れない（審査機関が開いたときに見える）。コメント・ポップアップは入れない（require_no_comments）。
+AUTHOR = os.environ.get("HIROI_AUTHOR", "")
 
 
 def tw(s, size, bold=False):
@@ -134,7 +139,7 @@ class Pg:
         a.set_border(width=w, dashes=dashes)
         if opacity is not None:
             a.set_opacity(opacity)
-        a.set_info(subject=subject or ("ポリゴン" if closed else "ポリライン"))
+        a.set_info(title=AUTHOR, subject=subject or ("ポリゴン" if closed else "ポリライン"))
         a.update()
         return a
 
@@ -144,7 +149,7 @@ class Pg:
         a.set_border(width=w)
         le = fitz.PDF_ANNOT_LE_OPEN_ARROW
         a.set_line_ends(le if both else fitz.PDF_ANNOT_LE_NONE, le)
-        a.set_info(subject="矢印")
+        a.set_info(title=AUTHOR, subject="矢印")
         a.update()
         return a
 
@@ -154,7 +159,7 @@ class Pg:
         a.set_colors(stroke=color)
         a.set_border(width=w)
         a.set_blendmode(fitz.PDF_BM_Multiply)
-        a.set_info(subject="四角形")
+        a.set_info(title=AUTHOR, subject="四角形")
         a.update()
         return a
 
@@ -165,6 +170,7 @@ class Pg:
         a = self.p.add_freetext_annot(r * self.D, "x", fontsize=size, text_color=color,
                                       fill_color=(WHITE if bg else None), rotate=self.p.rotation,
                                       border_width=(0.5 if border else 0))
+        a.set_info(title=AUTHOR)
         a.update()
         hexc = "#%02X%02X%02X" % tuple(int(v * 255) for v in color)
         k = "B" if bold else "M"
@@ -209,6 +215,16 @@ class Pg:
         h = len(lines) * size * LH + 2 * PAD
         return self._ft(fitz.Rect(x, y, x + w, y + h), s, lines, size, color, bold, border, bg)
 
+    def dim(self, cx, cy, s, color=BLK, ang=0.0, border=False, bg=True, keep_color=True):
+        """図面の中の寸法（外壁の長さ・開口部の寸法）を 6pt・余白 1.2pt で描く（01 の 3.3b・【必須】13）。"""
+        global PAD, MINSIZE
+        old = (PAD, MINSIZE)
+        PAD, MINSIZE = DIM_PAD, DIM_SIZE
+        try:
+            return self.text_rot(cx, cy, s, color=color, size=DIM_SIZE, ang=ang, border=border, bg=bg, keep_color=keep_color)
+        finally:
+            PAD, MINSIZE = old
+
     def text_rot(self, cx, cy, s, color=BLK, size=MINSIZE, ang=0.0, border=True, bg=True, keep_color=False):
         """1行の文字を中心 (cx, cy)・反時計回り ang 度で描く。"""
         size = max(size, MINSIZE)
@@ -235,8 +251,8 @@ class Pg:
 
     def title(self, x=None, y=None, s="", size=12, frame=None):
         """頁の題名。太字にせず、本文より 4pt 大きく（既定 16pt）。
-        すぐには描かず、place_titles() で図面枠の内側の、図面の線・文字・ほかの注釈と重ならない所に置く
-        （枠の左上から右へ、次に下へ探す）。x, y は使わない（呼び方を前と同じにするため残してある）。
+        すぐには描かず、place_titles() で図面枠の内側の右上か右下の、図面の線・文字・ほかの注釈を隠さない所に置く
+        （01 の【必須】21）。x, y は使わない（呼び方を前と同じにするため残してある）。
         frame：図面枠の Rect（頁の見た目の座標）。省略すると頁でいちばん大きい四角形の線を図面枠とみなす。"""
         TITLE_TODO.append((self, s, size + 4, frame))
 
@@ -258,7 +274,8 @@ def find_frame(page):
 
 
 def place_titles():
-    """title() でためた題名を、図面枠の内側の空いている所に置く。すべての注釈を描いたあと、finish の前に呼ぶ。
+    """title() でためた題名を、図面枠の内側の右上か右下の、空いているほうに置く（01 の【必須】21）。
+    隠す線・文字・注釈がいちばん少なく、角にいちばん近い所を選ぶ。同じなら右上。すべての注釈を描いたあと、finish の前に呼ぶ。
     表題欄の上に置きたいときは、title(frame=Rect(…)) で枠の下端を表題欄の上の線にする。"""
     for g, s, size, frame in TITLE_TODO:
         page = g.p
@@ -275,22 +292,20 @@ def place_titles():
             obs.append(a.rect * M)
         tw_ = max(tw(l, size, False) for l in s.split("\n")) + 2 * PAD + 1
         th_ = size * LH + 2 * PAD
-        best = None
-        y = fr.y0 + 3
-        while best is None and y < fr.y0 + 200:
-            x = fr.x0 + 3
-            while x + tw_ < fr.x1 - 3:
-                r = fitz.Rect(x - 2, y - 2, x + tw_ + 2, y + th_ + 2)
-                if not any(r.intersects(o) for o in obs):
-                    best = (x, y)
-                    break
-                x += 5
-            y += 5
-        if best is None:
-            best = (fr.x0 + 3, fr.y0 + 3)
-            print("題名の置き場所が見つからない（枠の左上に置いた。PDF-XChange で動かす）:", s)
-        g.text(best[0], best[1], s, BLK, size, bold=False)
-        print("題名", s, "→", round(best[0]), round(best[1]))
+        cands = []
+        for corner, y0, dy in (("右上", fr.y0 + 3, 1), ("右下", fr.y1 - 3 - th_, -1)):
+            for k in range(50):            # 右端から左へ 250pt まで
+                for m in range(16):        # 角から縦に 80pt まで
+                    x = fr.x1 - 3 - tw_ - 5 * k
+                    y = y0 + dy * 5 * m
+                    r = fitz.Rect(x - 2, y - 2, x + tw_ + 2, y + th_ + 2)
+                    hit = sum(1 for o in obs if r.intersects(o))
+                    cands.append((hit, 0.01 * (5 * k + 5 * m), corner != "右上", x, y, corner))
+        hit, _, _, x, y, corner = min(cands)
+        if hit:
+            print("題名の置き場所：どこも何かにかかる（いちばん少ない所に置いた。PDF-XChange で確かめる）:", s)
+        g.text(x, y, s, BLK, size, bold=False)
+        print("題名", s, "→", corner, round(x), round(y))
     TITLE_TODO.clear()
 
 
@@ -316,7 +331,7 @@ AREA_OP = 0.35
 FILL = {"red": (1, 0.6, 0.6), "blue": (0.6, 0.7, 1), "org": (1, 0.8, 0.5), "grn": (0.6, 0.9, 0.6)}
 
 
-def seg_label(pg, a, b, txt, color, to_pt, off=-8, along=0.0):
+def seg_label(pg, a, b, txt, color, to_pt, off=-6, along=0.0):
     """壁の寸法：壁の向きに合わせて回す。a, b は図面の mm 座標、to_pt は mm→頁の pt に直す関数。
     off＞0 は外側、＜0 は内側。along は壁に沿ってずらす（pt）。"""
     pa, pb = to_pt(a), to_pt(b)
@@ -331,7 +346,7 @@ def seg_label(pg, a, b, txt, color, to_pt, off=-8, along=0.0):
         phi -= 180
     while phi < -90:
         phi += 180
-    pg.text_rot(cx, cy, txt, color, MINSIZE, -phi, border=False, keep_color=True)   # 拾い寸法：ふち無し・白背景・線と同じ色
+    pg.dim(cx, cy, txt, color, -phi)   # 図面の中の寸法：6pt・余白 1.2pt・ふち無し・白背景・線と同じ色（3.3b）
 
 
 def fmt(v):
@@ -366,6 +381,8 @@ def copy_pages(src_path, pages):
     doc = fitz.open()
     for p in pages:
         doc.insert_pdf(src, from_page=p - 1, to_page=p - 1)
+    _TMP.clear()
+    _tmp_page(doc)   # 作業用の頁はここで先に作る（あとで頁を足すと、作った Pg の頁の参照が切れる）
     return doc
 
 
@@ -379,3 +396,213 @@ def finish(doc, out_path):
     doc.save(out_path, garbage=3, deflate=True)
     print("頁数:", doc.page_count, "／大きさ:", round(os.path.getsize(out_path) / 1e6, 2), "MB")
     return back
+
+
+# ---------------- グレースケールの確かめ（01 の【必須】グレースケール） ----------------
+def color_pages(doc, pages=None, dpi=30, tol=30, limit=0.0001):
+    """注釈を除いた頁の絵に色（R・G・B の差が tol を超える画素）が残る頁を返す。[(頁番号1始まり, 割合), ...]"""
+    bad = []
+    for i in (pages if pages is not None else range(doc.page_count)):
+        pix = doc[i].get_pixmap(dpi=dpi, annots=False, colorspace=fitz.csRGB)
+        smp, n = pix.samples, pix.n
+        tot = pix.width * pix.height
+        c = 0
+        for k in range(0, len(smp), n):
+            r, g, b = smp[k], smp[k + 1], smp[k + 2]
+            if max(r, g, b) - min(r, g, b) > tol:
+                c += 1
+        if c / tot > limit:
+            bad.append((i + 1, round(c / tot, 5)))
+    return bad
+
+
+def require_gray(path_or_doc, pages=None):
+    """元図面（下絵）がグレースケールでなければ止める。グレースケール版の作り方は 01 の【必須】グレースケール
+    （PDF-XChange Editor の印刷で「色の上書き」＝グレースケール、または scripts/gray_pdf.py）。置き場は .data/参照/。"""
+    import sys as _sys
+    doc = fitz.open(path_or_doc) if isinstance(path_or_doc, str) else path_or_doc
+    bad = color_pages(doc, pages)
+    if bad:
+        _sys.exit("止めた：下絵に色が残っている頁がある（グレースケール版を作ってから使う。01 の【必須】グレースケール）: " + str(bad[:10]))
+    return True
+
+
+def swap_base(doc, mapping, gray_doc):
+    """拾い図の下絵（頁の中身）だけを、新しい図面のグレースケール版の頁に替える。注釈はそのまま残す。
+    mapping = {拾い図の頁(1から): グレースケール版の頁(1から)}。グレースケール版に色が残っていたら止める（require_gray）。"""
+    gd = fitz.open(gray_doc) if isinstance(gray_doc, str) else gray_doc
+    require_gray(gd, pages=sorted({g - 1 for g in mapping.values()}))
+    for pno, gno in mapping.items():
+        page = doc[pno - 1]
+        xs = page.get_contents()
+        for x in xs:
+            doc.update_stream(x, b" ")
+        if xs:
+            doc.xref_set_key(page.xref, "Contents", f"{xs[0]} 0 R")
+        doc.xref_set_key(page.xref, "Resources", "<<>>")
+        page.show_pdf_page(page.rect, gd, gno - 1, overlay=False)
+    return doc
+
+
+def place_verified(src_pdf, dest_pdf, gray_pages=None, wait=30):
+    """出来上がった PDF を置き場所に写し、wait 秒あとに MD5 と色を読み直して確かめる（同期するフォルダ
+    （クラウドのドライブ・Dropbox など）で前のファイルに戻ることがあるため）。違えば止める。
+    gray_pages＝色が残ってはいけない頁（0から）。戻り値は MD5。"""
+    import hashlib
+    import shutil
+    import sys as _sys
+    import time
+
+    def md5(q):
+        return hashlib.md5(open(q, "rb").read()).hexdigest()
+    want = md5(src_pdf)
+    tmp = dest_pdf + ".tmp"
+    shutil.copyfile(src_pdf, tmp)
+    os.replace(tmp, dest_pdf)
+    time.sleep(wait)
+    got = md5(dest_pdf)
+    if got != want:
+        _sys.exit(f"止めた：置いたファイルの MD5 が違う（{got[:8]}… ≠ {want[:8]}…）。置き直して確かめる")
+    if gray_pages is not None:
+        bad = color_pages(fitz.open(dest_pdf), gray_pages)
+        if bad:
+            _sys.exit("止めた：置いたファイルの下絵に色が残っている: " + str(bad))
+    return want
+
+
+# ---------------- 出す前の点検（01 の 3.3b・3.6） ----------------
+WIDTHS = (0, 0.5, 0.6, 0.8, 1.0, 1.2, 1.5, 2.5)   # 3.3b の線の太さ（pt）。0 はラベル・数字の箱（ふち無し）
+ARROW_W_HOUI = 1.4                                # 方位確認の頁の方位の矢印（線・ポリライン）だけ 1.4 も良い
+
+
+def _houi_page(page):
+    for a in page.annots():
+        if a.type[1] == "FreeText" and "方位" in (a.info.get("content") or ""):
+            return True
+    return "方位確認" in page.get_text()
+
+
+def check_widths(path_or_doc, allowed=WIDTHS, tol=0.01):
+    """全部の注釈の線の太さを出し、3.3b の値に無いものを返す: [(頁(1から), 注釈の種類, 太さ, 中身の頭)]。"""
+    doc = fitz.open(path_or_doc) if isinstance(path_or_doc, str) else path_or_doc
+    bad = []
+    for i, page in enumerate(doc):
+        for a in page.annots():
+            w = (a.border or {}).get("width")
+            if w is None or w < 0:
+                w = 0
+            if not any(abs(w - v) <= tol for v in allowed):
+                if abs(w - ARROW_W_HOUI) <= tol and a.type[1] in ("Line", "PolyLine") and _houi_page(page):
+                    continue
+                bad.append((i + 1, a.type[1], round(w, 2), (a.info.get("content") or "")[:20]))
+    return bad
+
+
+def table_pages(path_or_doc, words=("拾い表",)):
+    """「拾い表」の頁（頁の文字か注釈の中身に「拾い表」がある頁）を返す: [頁(1から)]。"""
+    doc = fitz.open(path_or_doc) if isinstance(path_or_doc, str) else path_or_doc
+    bad = []
+    for i, page in enumerate(doc):
+        txt = page.get_text() + "".join((a.info.get("content") or "") for a in page.annots())
+        if any(w in txt for w in words):
+            bad.append(i + 1)
+    return bad
+
+
+def require_no_table(path_or_doc):
+    """拾い図に拾い表の頁が入っていたら止める（01 の【必須】25：拾い表は .data/途中 の記録だけ。提出しない）。"""
+    import sys as _sys
+    bad = table_pages(path_or_doc)
+    if bad:
+        _sys.exit("止めた：拾い図に「拾い表」の頁がある（01 の【必須】25。拾い表は .data/途中 に置き、拾い図に入れない）: 頁 " + str(bad))
+    return True
+
+
+def check_comments(path_or_doc, author=None):
+    """注釈の作者が決めた名前（AUTHOR）でないもの・コメントの文（テキストボックスの文字は除く）・ポップアップを返す: [(頁, 種類, 何)]。"""
+    author = AUTHOR if author is None else author
+    doc = fitz.open(path_or_doc) if isinstance(path_or_doc, str) else path_or_doc
+    bad = []
+    for i, page in enumerate(doc):
+        for a in page.annots():
+            k = a.type[1]
+            if (a.info.get("title") or "") != author:
+                bad.append((i + 1, k, "作者が決めた名前でない"))
+            if a.info.get("content") and k != "FreeText":
+                bad.append((i + 1, k, "コメント"))
+            if a.has_popup or k == "Popup":
+                bad.append((i + 1, k, "ポップアップ"))
+    return bad
+
+
+def require_no_comments(path_or_doc, author=None):
+    """注釈に決めた名前でない作者・コメント・ポップアップがあれば止める（審査機関が PDF を開いたときに、
+    作業した人や AI のメモが見えないようにする。01 の 2章）。"""
+    import sys as _sys
+    bad = check_comments(path_or_doc, author)
+    if bad:
+        _sys.exit("止めた：注釈の作者が決めた名前でない・コメント・ポップアップがある（01 の 2章）: " + str(bad[:10]))
+    return True
+
+
+def _ft_size(doc, a):
+    """FreeText の文字の大きさ（DA の Tf）。読めなければ 0。"""
+    import re
+    try:
+        da = doc.xref_get_key(a.xref, "DA")[1]
+        m = re.search(r"([\d.]+)\s+Tf", da)
+        return float(m.group(1)) if m else 0.0
+    except Exception:
+        return 0.0
+
+
+def title_missing(path_or_doc, min_size=14, band_x=300, band_y=170):
+    """題名（14pt 以上の FreeText、または 14pt 以上の「拾い図」「集計表」で始まる文字）が
+    頁の四隅（左右の端から 300pt・上下の端から 170pt の範囲）のどこにも無い頁を返す: [頁(1から)]。"""
+    doc = fitz.open(path_or_doc) if isinstance(path_or_doc, str) else path_or_doc
+    bad = []
+    for i, page in enumerate(doc):
+        W, H = page.cropbox.width, page.cropbox.height
+        bx, by = (band_x, band_y) if W >= H else (band_y, band_x)
+        rects = [a.rect for a in page.annots() if a.type[1] == "FreeText" and _ft_size(doc, a) >= min_size]
+        for b in page.get_text("dict")["blocks"]:
+            for ln in b.get("lines", []):
+                for sp in ln["spans"]:
+                    if sp["size"] >= min_size and sp["text"].strip().startswith(("拾い図", "集計表")):
+                        rects.append(fitz.Rect(sp["bbox"]))
+        if not any((r.x1 >= W - bx or r.x0 <= bx) and (r.y0 <= by or r.y1 >= H - by) for r in rects):
+            bad.append(i + 1)
+    return bad
+
+
+def require_titles(path_or_doc):
+    """題名が四隅のどこにも無い頁があれば止める（01 の【必須】21）。"""
+    import sys as _sys
+    bad = title_missing(path_or_doc)
+    if bad:
+        _sys.exit("止めた：題名（14pt 以上）が四隅のどこにも無い頁がある（01 の【必須】21。title で題名を付け、place_titles で置く）: 頁 " + str(bad))
+    return True
+
+
+def require_widths(path_or_doc, allowed=WIDTHS):
+    """出す前の点検をまとめて行う（出力した PDF を開き直して使う。作るスクリプトの最後に必ず入れる）：
+    3.3b に無い線の太さ・拾い表の頁・作者／コメント／ポップアップ・題名の無い頁があれば止める。"""
+    import sys as _sys
+    bad = check_widths(path_or_doc, allowed)
+    if bad:
+        _sys.exit("止めた：3.3b に無い線の太さの注釈がある（01 の 3.3b）: " + str(bad[:15]) + (" ほか %d 個" % (len(bad) - 15) if len(bad) > 15 else ""))
+    require_no_table(path_or_doc)
+    require_no_comments(path_or_doc)
+    require_titles(path_or_doc)
+    return True
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    # 使い方: python -I hiroi_lib.py <PDF> …   色が残る頁・線の太さ・拾い表・作者とコメント・題名を表示する
+    for f in _sys.argv[1:]:
+        print(f, "色が残る頁:", color_pages(fitz.open(f)) or "なし")
+        print(f, "3.3b に無い線の太さ:", check_widths(f) or "なし")
+        print(f, "拾い表の頁:", table_pages(f) or "なし")
+        print(f, "注釈の作者・コメント・ポップアップ:", check_comments(f) or "なし")
+        print(f, "題名が四隅に無い頁:", title_missing(f) or "なし")

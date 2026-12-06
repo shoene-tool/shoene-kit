@@ -1,0 +1,522 @@
+# -*- coding: utf-8 -*-
+r"""案件フォルダを決まった形で作る・点検する・前の形から移す。
+
+案件フォルダの直下に置くのは次のものだけ：
+  申し送り.md                     人と AI が申し送りしあうメモ（案件名・担当・取引先・ちょっとしたメモ）。人が読み書きする
+  <ショートカット>.lnk            お客様が指定した場所（パス）へのショートカット（無くてもよい）
+  【AI出力】01_書類               計画書・委任状・設計内容説明書など
+  【AI出力】02_設計図書           設計図書の根拠の頁（赤枠の PDF）と根拠対応表.csv
+  【AI出力】03_外皮計算書         住宅：外皮計算書と入力データ
+  【AI出力】03_モデル建物法計算書 非住宅（モデル建物法）：入力シートと計算書
+  【AI出力】03_標準入力法計算書   非住宅（標準入力法）：入力シートと計算書
+  【AI出力】04_イチエネ計算書     住宅：一次エネ計算書（共同住宅は住戸ごとの結果と集計も直下に）
+  【AI出力】05_拾い図             拾い図の PDF と集計表の xlsx（CAD\ に DXF）
+  【AI出力】06_仕様書             赤枠を付けた仕様書・カタログ
+  .data\                          作業用（カルテ・作業記録・参照・途中。人は見ない）
+03 は使う道だけ作る（住宅＝外皮、非住宅＝モデル建物法か標準入力法、複合建築物＝両方）。
+各段のフォルダの中は、直下に最新の1つ、前のものは old\<YYMMDD_HHMM>\。
+
+使い方:
+  python -I case_folder.py make  <案件フォルダ> --種類 住宅|非住宅|複合 [--非住宅 モデル|標準|両方]
+                                 [--元資料 <パス>] [--リンク <パス>] [--リンク名 <名前>] [--作業フォルダ <作業フォルダ>]
+        --元資料 は案件を始めるときにお客様に聞く（元の図面・受信資料のフォルダ）。--リンク を省くと、ショートカットも元資料の場所に作る
+  python -I case_folder.py link  <案件フォルダ> <パス> [--リンク名 <名前>]
+  python -I case_folder.py 元資料 <案件フォルダ> [<パス>] [--読む許可]
+        元の資料（受信した図面・仕様書など。オリジナル）のフォルダを案件に覚えさせ、AI が読めるかを確かめる。
+        パスを省くと、覚えている場所を読み直して確かめるだけ。--読む許可 は、作業フォルダの .claude/settings.json の
+        additionalDirectories にその場所を足す（お客様が「よい」と言ったときだけ。Claude Code がそのフォルダを読めるようにする）
+  python -I case_folder.py check <案件フォルダ>
+  python -I case_folder.py move  <案件フォルダ> [--実行]     前の形（【AI出力】/00_拾い図 など）から移す。--実行 が無ければ見るだけ
+
+ショートカットの行き先はパスで受け取る（お客様が決める）。ローカルのドライブ（C:\…）、ネットワークの共有（\\サーバー\…）、
+Google ドライブ（パソコン版の Google ドライブの中。共有ドライブ・共有アイテムも）、Dropbox（…\Dropbox\…）など、
+エクスプローラーで開ける場所ならどれでもよい。--リンク を省くと、環境設定.md の「ショートカットの行き先の親フォルダ」の中から
+案件名を含むフォルダを探す（1つに決まらなければ候補を出して止まる → お客様にパスを聞く）。
+"""
+import datetime
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import konkyo  # noqa: E402
+
+AI = konkyo.AI
+DATA_SUBS = ("作業記録", "参照", "途中")
+SETTING_PARENT = "ショートカットの行き先の親フォルダ"
+SETTING_NAME = "ショートカットの名前"
+DEFAULT_NAME = "共有_{案件名}"
+NOTE = "申し送り.md"
+SRC_FILE = os.path.join(".data", "参照", "元資料の場所.txt")   # 1行目に元資料のパス（AI が読む所）
+READ_EXT = (".pdf", ".jww", ".dxf", ".xlsx", ".xls", ".docx", ".doc", ".jpg", ".png", ".tif", ".tiff")
+NOTE_TEMPLATE = """# 申し送り（{案件名}）
+
+人と AI（Claude）が申し送りしあうメモです。人も自由に書き足してください。
+AI は、この案件の作業を始めるたびに最初にここを読み、終わるときに「AI から人へ」に短く書きます。
+
+## 案件のこと
+
+| 項目 | 内容 |
+|---|---|
+| 案件名 | {案件名} |
+| 担当 |  |
+| 取引先（依頼元・設計者） |  |
+| 申請先（審査機関・所管行政庁） |  |
+| 用途・評価方法 | {種類} |
+| 期日 |  |
+| 元の資料（受信した図面など）の場所 | {元資料} |
+| ショートカットの行き先 | {リンク} |
+
+## 人から AI へ
+
+- （例）設計者への連絡は担当を通す／〇日までに初回の拾い図　など
+
+## AI から人へ
+
+- {日付} 案件フォルダを作った
+"""
+SAFE = re.compile(r'[\\/:*?"<>|]')
+
+
+def stages_for(kind, nonres):
+    calc = []
+    if kind in ("住宅", "複合"):
+        calc += ["03_外皮計算書"]
+    if kind in ("非住宅", "複合"):
+        calc += {"モデル": ["03_モデル建物法計算書"], "標準": ["03_標準入力法計算書"],
+                 "両方": ["03_モデル建物法計算書", "03_標準入力法計算書"]}[nonres]
+    if kind in ("住宅", "複合"):
+        calc += ["04_イチエネ計算書"]
+    return ["01_書類", "02_設計図書"] + calc + ["05_拾い図", "06_仕様書"]
+
+
+def find_work(case):
+    """案件フォルダの上にある作業フォルダ（省エネ設定/ がある所）。"""
+    d = os.path.abspath(case)
+    while True:
+        if os.path.isdir(os.path.join(d, "省エネ設定")):
+            return d
+        up = os.path.dirname(d)
+        if up == d:
+            return None
+        d = up
+
+
+def read_setting(work, key):
+    """環境設定.md の表の「| key | 値 |」の値（` で囲んでいれば中だけ）。書いていない・ここに… のままなら ""。"""
+    if not work:
+        return ""
+    p = os.path.join(work, "省エネ設定", "環境設定.md")
+    if not os.path.exists(p):
+        return ""
+    for line in open(p, encoding="utf-8"):
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) >= 2 and cells[0] == key:
+            v = cells[1]
+            m = re.search(r"`([^`]*)`", v)
+            v = (m.group(1) if m else v).strip()
+            return "" if (not v or v.startswith("ここに")) else v
+    return ""
+
+
+def norm_target(t):
+    """パスの形をそろえる（引用符・前後の空白を取り、/ を \\ に。環境変数・~ を広げる）。URL は受け付けない。"""
+    t = t.strip().strip('"').strip("'").strip()
+    if re.match(r"^[a-z][a-z0-9+.-]*://", t, re.I):
+        raise SystemExit(f"行き先はパスで指定してください（URL は使えません）：{t}\n"
+                         "  エクスプローラーのアドレス欄の文字をそのまま貼る（ドライブ名から始まる形か、ネットワークの共有の形）")
+    t = os.path.expandvars(os.path.expanduser(t)).replace("/", "\\")
+    if re.match(r"^\\[^\\]", t):
+        raise SystemExit(f"パスの先頭の \\ が1つです：{t}\n  ネットワークの共有は \\\\サーバー\\共有\\… の形。"
+                         "Git Bash から渡すと \\\\ が1つに減ることがあるので、PowerShell から実行してください。")
+    return t
+
+
+def kind_of(t):
+    low = t.lower()
+    if t.startswith("\\\\"):
+        return "ネットワークの共有"
+    if "dropbox" in low:
+        return "Dropbox"
+    if "共有ドライブ" in t or "my drive" in low or "shared drives" in low \
+            or ".shortcut-targets-by-id" in low or "共有アイテム" in t or "google drive" in low:
+        return "Google ドライブ"
+    if "onedrive" in low:
+        return "OneDrive"
+    return "ローカルのドライブ"
+
+
+def make_link(case, target, name):
+    """案件フォルダの直下に .lnk を作る（Windows のショートカット）。行き先はどの種類のパスでもよい。"""
+    target = norm_target(target)
+    name = SAFE.sub("_", name).strip() or "共有"
+    lnk = os.path.join(os.path.abspath(case), name + ".lnk")
+    exists = os.path.exists(target)
+    if os.name != "nt":
+        raise SystemExit("ショートカット（.lnk）は Windows でだけ作れます。")
+    ps = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:CF_LNK);"
+          "$s.TargetPath=$env:CF_TARGET;"
+          "if(Test-Path -LiteralPath $env:CF_TARGET -PathType Container){$s.WorkingDirectory=$env:CF_TARGET};"
+          "$s.Save()")
+    env = dict(os.environ, CF_LNK=lnk, CF_TARGET=target)
+    r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", ps],
+                       env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if r.returncode != 0 or not os.path.exists(lnk):
+        raise SystemExit(f"ショートカットを作れませんでした：{(r.stderr or r.stdout).strip()[:300]}")
+    print(f"ショートカット：{name}.lnk → {target}（{kind_of(target)}）")
+    if not exists:
+        print("  ※ 今この PC からは行き先が見えません（つながっていない・同期の前・パスの書き間違い）。"
+              "パスが正しいかお客様に確かめてください。つながれば、このショートカットのまま開けます。")
+    return lnk
+
+
+def guess_target(work, case):
+    parent = read_setting(work, SETTING_PARENT)
+    if not parent:
+        return None, "環境設定.md に「" + SETTING_PARENT + "」が書いてありません"
+    if parent in ("作らない", "なし"):
+        return "", "ショートカットは作らない設定"
+    parent = norm_target(parent)
+    if not os.path.isdir(parent):
+        return None, f"親フォルダが今この PC から見えません：{parent}"
+    name = konkyo.case_name(case)
+    hits = [d for d in os.listdir(parent) if os.path.isdir(os.path.join(parent, d)) and name in d]
+    if len(hits) == 1:
+        return os.path.join(parent, hits[0]), ""
+    if not hits:
+        return None, f"{parent} の中に「{name}」を含むフォルダがありません"
+    return None, "候補が2つ以上あります：\n    " + "\n    ".join(os.path.join(parent, h) for h in hits[:10])
+
+
+def source_of(case):
+    """覚えている元資料のパス（無ければ ""）。"""
+    p = os.path.join(case, SRC_FILE)
+    if os.path.exists(p):
+        for line in open(p, encoding="utf-8"):
+            if line.strip():
+                return line.strip()
+    return ""
+
+
+def probe(path):
+    """AI が読めるか：(OK か, 説明)。フォルダの中を数え、ファイルを1つ実際に開いて先頭を読む
+    （Dropbox の「オンラインのみ」・Google ドライブのストリーミングでも、読めば取ってくる）。"""
+    if not os.path.exists(path):
+        return False, "この PC から見えません（つながっていない・同期の前・パスの書き間違い）"
+    if os.path.isfile(path):
+        files = [path]
+    else:
+        files = []
+        for root, dirs, fs in os.walk(path):
+            files += [os.path.join(root, f) for f in fs if f.lower().endswith(READ_EXT)]
+            if len(files) > 2000:
+                break
+    if not files:
+        return False, "読む資料（PDF・CAD・Excel・画像）が1つもありません（場所がちがうかも）"
+    pdfs = [f for f in files if f.lower().endswith(".pdf")]
+    test = (pdfs or files)[0]
+    try:
+        with open(test, "rb") as f:
+            head = f.read(1024)
+    except OSError as e:
+        return False, f"ファイルを開けません（{os.path.basename(test)}：{e.strerror}）。権限か同期を確かめる"
+    if test.lower().endswith(".pdf") and not head.startswith(b"%PDF"):
+        return False, f"{os.path.basename(test)} が PDF として読めません（同期の途中かも）"
+    return True, f"読めます：資料 {len(files)} 個（PDF {len(pdfs)} 個）。試しに開いた：{os.path.basename(test)}"
+
+
+def allow_read(work, path):
+    """作業フォルダの .claude/settings.json の permissions.additionalDirectories に path を足す（ほかの設定は変えない）。"""
+    import json
+    if not work:
+        raise SystemExit("作業フォルダ（省エネ設定/ がある所）が見つかりません。")
+    p = os.path.join(work, ".claude", "settings.json")
+    data = {}
+    if os.path.exists(p):
+        try:
+            data = json.load(open(p, encoding="utf-8"))
+        except ValueError:
+            raise SystemExit(f"{p} が JSON として読めないので、書き換えませんでした（人が直す）。")
+    dirs = data.setdefault("permissions", {}).setdefault("additionalDirectories", [])
+    if path in dirs:
+        print("読む許可：もう入っています")
+        return
+    dirs.append(path)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    json.dump(data, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    print(f"読む許可：{p} の additionalDirectories に足しました（Claude Code を開き直すと効く）")
+
+
+def set_note_row(case, key, value):
+    p = os.path.join(case, NOTE)
+    if not os.path.exists(p):
+        return
+    lines = open(p, encoding="utf-8").read().split("\n")
+    for i, ln in enumerate(lines):
+        cells = [c.strip() for c in ln.strip().strip("|").split("|")]
+        if len(cells) >= 2 and cells[0] == key:
+            lines[i] = f"| {key} | {value} |"
+            open(p, "w", encoding="utf-8").write("\n".join(lines))
+            return
+
+
+def cmd_source(case, path, allow):
+    case = os.path.abspath(case)
+    if path:
+        path = norm_target(path)
+        os.makedirs(os.path.dirname(os.path.join(case, SRC_FILE)), exist_ok=True)
+        open(os.path.join(case, SRC_FILE), "w", encoding="utf-8").write(path + "\n")
+        set_note_row(case, "元の資料（受信した図面など）の場所", path)
+        print(f"元資料の場所を覚えました：{path}（{kind_of(path)}）")
+    else:
+        path = source_of(case)
+        if not path:
+            print("元資料の場所はまだ決まっていません → お客様に「元の図面（受信資料）が入っているフォルダ」のパスを聞く。")
+            return 3
+    ok, msg = probe(path)
+    print(("【元資料 OK】" if ok else "【元資料 NG】") + msg)
+    if allow:
+        allow_read(find_work(case), path)
+    elif ok:
+        print("  ※ Claude Code が作業フォルダの外を読むときに確認が出るなら、お客様の「よい」を得て --読む許可 を付けてもう一度。")
+    return 0 if ok else 1
+
+
+def cmd_make(case, kind, nonres, link, link_name, work, src=None):
+    case = os.path.abspath(case)
+    os.makedirs(case, exist_ok=True)
+    made = []
+    for st in stages_for(kind, nonres):
+        d = os.path.join(case, AI + st)
+        if not os.path.isdir(d):
+            os.makedirs(d)
+            made.append(AI + st)
+    for sub in DATA_SUBS:
+        os.makedirs(os.path.join(case, ".data", sub), exist_ok=True)
+    if os.name == "nt":
+        subprocess.run(["attrib", "+h", os.path.join(case, ".data")], capture_output=True)
+    print(f"案件フォルダ：{case}")
+    print("作った段のフォルダ：" + ("・".join(made) if made else "（全部ありました）"))
+    work = work or find_work(case)
+    name = link_name or read_setting(work, SETTING_NAME) or DEFAULT_NAME
+    name = name.replace("{案件名}", konkyo.case_name(case))
+    rc, target = 0, ""
+    if src:
+        src = norm_target(src)
+        os.makedirs(os.path.join(case, ".data", "参照"), exist_ok=True)
+        open(os.path.join(case, SRC_FILE), "w", encoding="utf-8").write(src + "\n")
+        ok, msg = probe(src)
+        print(f"元資料の場所：{src}（{kind_of(src)}）")
+        print(("【元資料 OK】" if ok else "【元資料 NG】") + msg)
+        if not ok:
+            rc = 1
+        link = link or src
+    else:
+        print("元資料の場所：まだ（お客様に元の図面・受信資料のフォルダのパスを聞き、case_folder.py 元資料 で覚えさせる）")
+        rc = 3
+    if any(f.lower().endswith(".lnk") for f in os.listdir(case)) and not link:
+        print("ショートカット：もうあります（作り直すときは link を使う）")
+    elif link:
+        make_link(case, link, name)
+        target = norm_target(link)
+    else:
+        t, why = guess_target(work, case)
+        if t:
+            make_link(case, t, name)
+            target = t
+        elif t == "":
+            print("ショートカット：" + why)
+        else:
+            print("ショートカット：まだ作っていません（" + why + "）。")
+            print("  → お客様に行き先のパスを聞き、python -I case_folder.py link <案件フォルダ> <パス> で作る。")
+            rc = rc or 3
+    note = os.path.join(case, NOTE)
+    if os.path.exists(note):
+        print(f"{NOTE}：もうあります（そのまま）")
+    else:
+        nr = {"モデル": "モデル建物法", "標準": "標準入力法", "両方": "モデル建物法・標準入力法"}[nonres]
+        label = {"住宅": "住宅", "非住宅": f"非住宅（{nr}）", "複合": f"複合建築物（住宅＋非住宅：{nr}）"}[kind]
+        body = (NOTE_TEMPLATE.replace("{案件名}", konkyo.case_name(case)).replace("{種類}", label)
+                .replace("{リンク}", target or "（まだ）").replace("{元資料}", src or "（まだ）").replace("{日付}", datetime.date.today().isoformat()))
+        open(note, "w", encoding="utf-8").write(body)
+        print(f"{NOTE}：作った（担当・取引先などは人が書き足す）")
+    return rc
+
+
+def allowed_root(name):
+    if name in (".data", NOTE) or name.lower().endswith((".lnk", ".url")):
+        return True
+    return name.startswith(AI) and name[len(AI):] in konkyo.STAGES
+
+
+def cmd_check(case):
+    case = os.path.abspath(case)
+    if not os.path.isdir(case):
+        print(f"案件フォルダがありません：{case}")
+        return 2
+    ng = []
+    names = os.listdir(case)
+    for n in sorted(names):
+        if not allowed_root(n):
+            ng.append(f"直下に決まっていないもの：{n}")
+    for n in names:
+        if n.startswith(AI) and os.path.isdir(os.path.join(case, n)):
+            for m in os.listdir(os.path.join(case, n)):
+                if re.search(r"_v\d+$", m) and os.path.isdir(os.path.join(case, n, m)):
+                    ng.append(f"{n} の中に版ごとのフォルダ：{m}（直下に最新1つ、前のものは old\\）")
+    for st in ("01_書類", "02_設計図書", "05_拾い図", "06_仕様書"):
+        if AI + st not in names:
+            ng.append(f"{AI}{st} がありません（make で作る）")
+    if not any(AI + st in names for st in ("03_外皮計算書", "03_モデル建物法計算書", "03_標準入力法計算書")):
+        ng.append("03 の計算書のフォルダがありません（make --種類 で作る）")
+    if not os.path.isdir(os.path.join(case, ".data")):
+        ng.append(".data がありません")
+    if NOTE not in names:
+        ng.append(f"{NOTE} がありません（make で作る。あるものは上書きしない）")
+    src = source_of(case)
+    if not src:
+        ng.append("元資料（元の図面・受信資料）の場所が決まっていません（case_folder.py 元資料 <案件> <パス>）")
+    else:
+        ok, msg = probe(src)
+        if not ok:
+            ng.append(f"元資料が読めません：{src}：{msg}")
+    if not any(n.lower().endswith(".lnk") for n in names):
+        print("お知らせ：ショートカットがありません（お客様が行き先を決めていれば link で作る）")
+    if ng:
+        print("【案件フォルダ NG】" + konkyo.case_name(case))
+        for x in ng:
+            print("  " + x)
+        return 1
+    print("【案件フォルダ OK】" + konkyo.case_name(case))
+    return 0
+
+
+OLD_MAP = {"00_拾い図": "05_拾い図", "01_集計表": "05_拾い図", "03_根拠資料": "02_設計図書",
+           "04_仕様書": "06_仕様書", "05_申請書類": "01_書類"}
+
+
+def calc_dest(fname):
+    if fname.startswith("外皮"):
+        return "03_外皮計算書"
+    if fname.startswith(("一次エネ", "イチエネ")):
+        return "04_イチエネ計算書"
+    if "モデル建物" in fname:
+        return "03_モデル建物法計算書"
+    if "標準入力" in fname or fname.startswith("非住宅"):
+        return "03_標準入力法計算書"
+    return None
+
+
+def plan_moves(case):
+    moves, left = [], []
+    srcs = []
+    old_ai = os.path.join(case, AI)
+    if os.path.isdir(old_ai):
+        srcs += [(os.path.join(old_ai, d), d) for d in os.listdir(old_ai)]
+    for d in os.listdir(case):
+        if d.startswith("【格納】"):
+            srcs.append((os.path.join(case, d), d[len("【格納】"):]))
+    for path, sub in srcs:
+        if not os.path.isdir(path):
+            continue
+        for f in os.listdir(path):
+            src = os.path.join(path, f)
+            if sub == "02_計算結果":
+                st = calc_dest(f)
+            else:
+                st = OLD_MAP.get(sub)
+            if f == "AI用DXF" or f.lower().endswith(".dxf"):
+                st = "05_拾い図"
+                moves.append((src, os.path.join(case, AI + st, "CAD", f)))
+                continue
+            if st:
+                moves.append((src, os.path.join(case, AI + st, f)))
+            else:
+                left.append(src)
+    gen = os.path.join(case, "00_元図面")
+    if os.path.isdir(gen):
+        moves.append((gen, os.path.join(case, ".data", "参照", "元図面の写し")))
+    return moves, left
+
+
+def cmd_move(case, do):
+    case = os.path.abspath(case)
+    moves, left = plan_moves(case)
+    if not moves and not left:
+        print("前の形のフォルダはありません。")
+        return 0
+    for s, d in moves:
+        print(f"{'移す' if do else '移す予定'}：{os.path.relpath(s, case)} → {os.path.relpath(d, case)}")
+    for s in left:
+        print(f"行き先が決まらない（人が決める）：{os.path.relpath(s, case)}")
+    if not do:
+        print("見るだけでした。よければ --実行 を付けてもう一度。")
+        return 0
+    stamp = datetime.datetime.now().strftime("%y%m%d_%H%M")
+    for s, d in moves:
+        os.makedirs(os.path.dirname(d), exist_ok=True)
+        if os.path.exists(d):
+            d = os.path.join(os.path.dirname(d), "old", stamp, os.path.basename(d))
+            os.makedirs(os.path.dirname(d), exist_ok=True)
+        shutil.move(s, d)
+    for p in [os.path.join(case, AI)] + [os.path.join(case, x) for x in os.listdir(case) if x.startswith("【格納】")]:
+        if os.path.isdir(p):
+            for root, dirs, files in os.walk(p, topdown=False):
+                if not os.listdir(root):
+                    os.rmdir(root)
+    print("移しました。残ったものは上の「行き先が決まらない」を人が決める。")
+    return 0
+
+
+def opt(a, key, default=None):
+    if key in a:
+        i = a.index(key)
+        if i + 1 < len(a):
+            v = a[i + 1]
+            del a[i:i + 2]
+            return v
+        raise SystemExit(f"{key} の後ろに値がありません")
+    return default
+
+
+def main(argv):
+    a = list(argv)
+    if len(a) < 2 or a[0] not in ("make", "link", "check", "move", "元資料"):
+        print(__doc__)
+        return 2
+    cmd = a.pop(0)
+    if cmd == "make":
+        kind = opt(a, "--種類", "住宅")
+        nonres = opt(a, "--非住宅", "モデル")
+        link = opt(a, "--リンク")
+        name = opt(a, "--リンク名")
+        work = opt(a, "--作業フォルダ")
+        src = opt(a, "--元資料")
+        if kind not in ("住宅", "非住宅", "複合") or nonres not in ("モデル", "標準", "両方"):
+            raise SystemExit("--種類 は 住宅・非住宅・複合、--非住宅 は モデル・標準・両方")
+        return cmd_make(a[0], kind, nonres, link, name, work, src)
+    if cmd == "元資料":
+        allow = "--読む許可" in a
+        a = [x for x in a if x != "--読む許可"]
+        return cmd_source(a[0], a[1] if len(a) > 1 else "", allow)
+    if cmd == "link":
+        name = opt(a, "--リンク名")
+        if len(a) < 2:
+            raise SystemExit("link <案件フォルダ> <パス>")
+        case = os.path.abspath(a[0])
+        work = find_work(case)
+        name = (name or read_setting(work, SETTING_NAME) or DEFAULT_NAME).replace("{案件名}", konkyo.case_name(case))
+        make_link(case, a[1], name)
+        return 0
+    if cmd == "check":
+        return cmd_check(a[0])
+    do = "--実行" in a
+    a = [x for x in a if x != "--実行"]
+    return cmd_move(a[0], do)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

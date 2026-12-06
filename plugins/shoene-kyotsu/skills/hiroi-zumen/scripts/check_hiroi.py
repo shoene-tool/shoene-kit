@@ -5,8 +5,10 @@
   1. 注釈を外すと元図面と同じになるか（各頁を画像にして画素を比べる）
   2. 各頁に題名があるか：いちばん大きい文字（12pt 以上）が「拾い図」で始まるか、「様式」「共通」を含むか。
      題名に「（集計表 …）」計算ソフトの名前が入っていないか。熱橋の頁は「見下げ」「見上げ」があるか
-  3. テキストボックスの書式：游ゴシック Medium（太字なし）・8pt 以上
+  3. テキストボックスの書式：游ゴシック Medium（太字なし）・8pt 以上（図面の中の寸法＝ふち無しの 6pt の箱は 6pt でよい。3.3b）
   4. 注釈が図面枠（頁でいちばん大きい四角形の線）の内側にあるか
+  5. 出す前の点検（hiroi_lib.require_widths と同じ）：3.3b の線の太さ・拾い表の頁・注釈の作者／コメント／ポップアップ・題名が四隅にあるか
+  6. 下絵がグレースケールか（注釈を除いた頁に色が残っていないか）
 
 使い方:
   python -I check_hiroi.py <拾い図.pdf> <元図面の写し.pdf> --pages 5,15,6
@@ -21,6 +23,7 @@ import tempfile
 import pymupdf as fitz
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hiroi_lib as HL  # noqa: E402
 from hiroi_lib import find_frame  # noqa: E402
 
 
@@ -77,7 +80,9 @@ def main():
             m = re.search(r"font-size:([\d.]+)pt", ds)
             size = float(m.group(1)) if m else 0
             texts.append((size, t))
-            if "游ゴシック Medium" not in ds or size < 8:
+            bw = (an.border or {}).get("width") or 0
+            small_ok = abs(size - HL.DIM_SIZE) < 0.01 and bw <= 0   # 図面の中の寸法（ふち無し 6pt）
+            if "游ゴシック Medium" not in ds or (size < 8 and not small_ok):
                 bad.append(t[:20])
         n = pg.number + 1
         title = max(texts)[1] if texts and max(texts)[0] >= 12 else ""
@@ -96,6 +101,11 @@ def main():
         if outside:
             print(f"NG 頁{n}：図面枠の外に出ている注釈 {len(outside)} 個（{sorted(set(outside))}）")
             ng += 1
+    for name, got in (("3.3b に無い線の太さ", HL.check_widths(d)), ("拾い表の頁", HL.table_pages(d)),
+                      ("注釈の作者・コメント・ポップアップ", HL.check_comments(d)), ("題名が四隅に無い頁", HL.title_missing(d)),
+                      ("下絵に色が残る頁", HL.color_pages(d))):
+        print(f"{'NG' if got else 'OK'} {name}：{got[:8] if got else 'なし'}")
+        ng += 1 if got else 0
     print("結果:", "すべて OK" if ng == 0 else f"NG {ng} 件")
     sys.exit(1 if ng else 0)
 

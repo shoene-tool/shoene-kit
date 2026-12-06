@@ -24,10 +24,10 @@ try:
 except Exception:
     show(False, "PyMuPDF が入っていない →  python -m pip install pymupdf")
 
-for mod, pipname in (("yaml", "pyyaml"), ("openpyxl", "openpyxl")):
+for mod, pipname in (("yaml", "pyyaml"), ("openpyxl", "openpyxl"), ("docx", "python-docx")):
     try:
         __import__(mod)
-        show(True, f"{pipname}（集計表入力・集計表に使う）")
+        show(True, f"{pipname}（ツールの書き込みに使う）")
     except Exception:
         show(False, f"{pipname} が入っていない →  python -m pip install {pipname}")
 

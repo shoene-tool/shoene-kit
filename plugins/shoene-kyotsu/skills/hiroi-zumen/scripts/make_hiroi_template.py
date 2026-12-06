@@ -6,9 +6,10 @@
 寸法はすべて図面に書いてある寸法の数字（通り芯・求積図）から出す。計測値は使わない。
 
 使い方:
-  案件で使う:  python -I make_hiroi.py <00_元図面 の写し.pdf> <出力の拾い図.pdf> <拾い表.csv>
+  案件で使う:  python -I make_hiroi.py <.data/参照 のグレースケール版.pdf> <【AI出力】05_拾い図/拾い図_<物件名>_<YYMMDD>.pdf> <.data/途中/拾い表.csv>
   動作確認:    python -I make_hiroi_template.py --demo <作業フォルダ>
                架空の建物の図面（demo_元図面.pdf）を作り、それに拾い図を描く。案件のデータは使わない。
+  拾い表（csv）は頭の整理用。.data/途中 に置き、提出しない・拾い図の PDF に入れない。
 """
 import csv
 import math
@@ -76,6 +77,7 @@ def make_demo_drawing(path):
 
 
 def draw(src, out, csv_path):
+    H.require_gray(src)               # 下絵はグレースケール版（.data/参照/<元の名前>_グレースケール.pdf）。色が残っていたら止まる
     doc = H.copy_pages(src, PAGES)
     pgs = [H.Pg(doc[i]) for i in range(len(PAGES))]   # 頁を写し終えてから Pg を作る
     pg = pgs[0]
@@ -87,12 +89,13 @@ def draw(src, out, csv_path):
         for a, b, face, kind in ws:
             L = H.length(a, b)
             name, deg = H.hoi(UP_DEG, FACE[face])
-            H.seg_label(pg, a, b, f"{H.fmt(L)}(H={HGT[fl]})", color, to_pt, off=10)
+            H.seg_label(pg, a, b, f"{H.fmt(L)}(H={HGT[fl]})", color, to_pt, off=8)
             rows.append(dict(部位="外壁", 階=fl, 面=face, 方位=name, 方位角=deg, 区分=kind,
                              長さ_mm=round(L, 2), 高さ_mm=HGT[fl]))
         H.legend(pg, 60, 700, [(color, f"外壁 W H={HGT[fl]}mm C=1.0 外気", None)])
     pg.title(s=TITLE)   # 図面枠の内側の空いている所に、finish が自動で置く
     back = H.finish(doc, out)
+    H.require_widths(out)             # 出す前の点検（線の太さ・拾い表の頁・作者とコメント・題名）。開き直して見る
     with open(csv_path, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
         w.writeheader()

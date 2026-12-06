@@ -2,18 +2,20 @@
 """段の止め：作業の順番どおりの出力資料がそろうまで、計算（WEBプログラム）に進ませない。
 
 作業の順番（どの段も、前の段の出力資料が決まったフォルダに無ければ次に進まない）：
-  1. 拾い図            【AI出力】/00_拾い図/       拾い図の PDF（と 01_集計表/ の集計表）
-  2. 設計図書の根拠の頁 【AI出力】/03_根拠資料/     設計図書根拠資料_<案件名>.pdf ＋ 根拠対応表.csv
-  3. 赤枠の仕様書      【AI出力】/04_仕様書/       仕様書_<案件名>.pdf（仕様書・カタログから取った値があるとき）
-  4. 計算              WEBプログラムに入力 → 【AI出力】/02_計算結果/
+  1. 拾い図            【AI出力】05_拾い図/        拾い図の PDF（と集計表の xlsx）
+  2. 設計図書の根拠の頁 【AI出力】02_設計図書/      設計図書根拠資料_<案件名>.pdf ＋ 根拠対応表.csv
+  3. 赤枠の仕様書      【AI出力】06_仕様書/        仕様書_<案件名>.pdf（仕様書・カタログから取った値があるとき）
+  4. 計算              WEBプログラムに入力 → 【AI出力】03_外皮計算書／03_モデル建物法計算書／03_標準入力法計算書／04_イチエネ計算書
+  5. 書類              【AI出力】01_書類/（計画書など。計算書から入れる）
+案件フォルダの形（直下）は STAGES の名前の【AI出力】フォルダ・.data・ショートカットだけ（case_folder.py が作る・点検する）。
 計算に使う数値（入力の YAML に書いた値）ごとに、根拠の資料・頁があり、その頁にその値が載っているかをプログラムで照らす。
 
 使い方（<案件> は案件フォルダ。入力の YAML は <案件>/.data/拾い図読み取り/ の 集計表入力・設備入力・非住宅入力）:
   python -I konkyo.py list  <案件>    根拠が要る値の一覧を 根拠対応表.csv に書き出す（前に埋めた行は残す）
         → Claude が各行の「資料・ファイル・頁」（必要なら「探す文字」）を埋める
-  python -I konkyo.py make  <案件>    根拠の頁を抜き出し、値に赤枠を付けて 03_根拠資料／04_仕様書 の PDF を作る
+  python -I konkyo.py make  <案件>    根拠の頁を抜き出し、値に赤枠を付けて 02_設計図書／06_仕様書 の PDF を作る
   python -I konkyo.py check <案件>    段がそろっているかを照らす。そろっていれば、計算に進む通行証を出す
-通行証が無い・入力の値が変わったあとは、ガード（license_guard.py）がブラウザの操作（WEBプログラム）と 02_計算結果 への書き込みを止める。
+通行証が無い・入力の値が変わったあとは、ガード（license_guard.py）がブラウザの操作（WEBプログラム）と計算書のフォルダ（03・04）への書き込みを止める。
 """
 import csv
 import datetime
@@ -41,12 +43,20 @@ OK_RESULTS = ("自動OK", "人")
 
 
 # ---- 場所 ----
+AI = "【AI出力】"
+# 案件フォルダの直下に並べる段のフォルダ（名前は「【AI出力】」＋下の名前。番号は納品の書類の番号とそろえる）
+STAGES = ("01_書類", "02_設計図書", "03_外皮計算書", "03_モデル建物法計算書", "03_標準入力法計算書",
+          "04_イチエネ計算書", "05_拾い図", "06_仕様書")
+CALC_STAGES = ("03_外皮計算書", "03_モデル建物法計算書", "03_標準入力法計算書", "04_イチエネ計算書")
+HIROI, SEKKEI, SHIYOU = "05_拾い図", "02_設計図書", "06_仕様書"
+
+
 def ai_dir(case, sub):
-    return os.path.join(case, "【AI出力】", sub)
+    return os.path.join(case, AI + sub)
 
 
 def table_path(case):
-    return os.path.join(ai_dir(case, "03_根拠資料"), "根拠対応表.csv")
+    return os.path.join(ai_dir(case, SEKKEI), "根拠対応表.csv")
 
 
 def mark_path(case):
@@ -119,10 +129,8 @@ def required(case, tbd=None):
 
 
 def has_file(case, sub, exts):
-    for d in (ai_dir(case, sub), os.path.join(case, "【格納】" + sub)):
-        if os.path.isdir(d) and any(f.lower().endswith(exts) for f in os.listdir(d)):
-            return True
-    return False
+    d = ai_dir(case, sub)
+    return os.path.isdir(d) and any(f.lower().endswith(exts) for f in os.listdir(d))
 
 
 # ---- 根拠対応表 ----
@@ -263,7 +271,7 @@ def cmd_make(case):
         index[kind].append(tag)
     write_table(case, rows)
     made = []
-    for kind, sub, title in (("設計図書", "03_根拠資料", "設計図書根拠資料"), ("仕様書", "04_仕様書", "仕様書")):
+    for kind, sub, title in (("設計図書", SEKKEI, "設計図書根拠資料"), ("仕様書", SHIYOU, "仕様書")):
         if not index[kind]:
             continue
         out = books[kind]
@@ -297,16 +305,16 @@ def fingerprint(case):
 def problems(case):
     """段がそろっていなければ、足りないものの一覧を返す。"""
     ng = []
-    if not has_file(case, "00_拾い図", (".pdf",)):
-        ng.append("段 1（拾い図）：【AI出力】/00_拾い図/（または【格納】00_拾い図/）に拾い図の PDF が無い")
+    if not has_file(case, HIROI, (".pdf",)):
+        ng.append(f"段 1（拾い図）：{AI}{HIROI}/ に拾い図の PDF が無い")
     tbd = []
     req, found = required(case, tbd)
     if not found:
         ng.append("入力の YAML が無い（拾い図から 集計表入力・設備入力・非住宅入力 を作る）")
         return ng
     if "集計表入力.yaml" in found:
-        if not has_file(case, "01_集計表", (".xlsx",)):
-            ng.append("段 1（集計表）：【AI出力】/01_集計表/（または【格納】01_集計表/）に集計表が無い")
+        if not has_file(case, HIROI, (".xlsx",)):
+            ng.append(f"段 1（集計表）：{AI}{HIROI}/ に集計表の xlsx が無い")
     if tbd:
         ng.append(f"出どころが「要確認」のままの値が {len(tbd)} 個（担当者に確かめて埋める。推測で埋めない）：\n    " + "\n    ".join(tbd[:15]))
     rows = {(r["入力"], r["項目"]): r for r in read_table(case)}
@@ -325,9 +333,9 @@ def problems(case):
     if miss:
         ng.append(f"計算に使う値のうち {len(miss)} 個に根拠の頁が無い：\n    " + "\n    ".join(miss[:15]) + ("\n    ほか" if len(miss) > 15 else ""))
     kinds = {("仕様書" if rows[(i, k)].get("資料") == "仕様書" else "設計図書") for i, k, _, _ in req if (i, k) in rows}
-    for kind, sub, title in (("設計図書", "03_根拠資料", "設計図書根拠資料"), ("仕様書", "04_仕様書", "仕様書")):
+    for kind, sub, title in (("設計図書", SEKKEI, "設計図書根拠資料"), ("仕様書", SHIYOU, "仕様書")):
         if kind in kinds and not os.path.exists(os.path.join(ai_dir(case, sub), f"{title}_{case_name(case)}.pdf")):
-            ng.append(f"段 {'2' if kind == '設計図書' else '3'}（{title}）：【AI出力】/{sub}/{title}_{case_name(case)}.pdf が無い（make）")
+            ng.append(f"段 {'2' if kind == '設計図書' else '3'}（{title}）：{AI}{sub}/{title}_{case_name(case)}.pdf が無い（make）")
     if req:
         try:
             m = json.load(open(mark_path(case), encoding="utf-8"))

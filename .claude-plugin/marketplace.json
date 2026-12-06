@@ -1,7 +1,7 @@
 {
   "name": "shoene-kit",
   "owner": { "name": "省エネ計算 自動ツール 配布元" },
-  "description": "Shoene Tool（ベータ版）：省エネ計算（拾い図・外皮計算・一次エネルギー計算）の Claude Code プラグイン。非公開の配布所。",
+  "description": "Shoene Tool（ベータ版）：省エネ計算（拾い図・外皮計算・一次エネルギー計算）の Claude Code プラグイン。ライセンスキーが無いと動きません（キーは配布元から）。",
   "plugins": [
     { "name": "shoene-kyotsu", "source": "./plugins/shoene-kyotsu", "description": "Shoene Tool（ベータ版）土台（どのプランでも必ず最初に入れる）：拾い図・集計表入力・WEBプログラム操作・メール作成・設定・更新確認・ライセンス" },
     { "name": "shoene-jutaku", "source": "./plugins/shoene-jutaku", "description": "住宅プラン：外皮計算（WEBプログラム）と一次エネルギー計算（WEBプロ住宅版）" },

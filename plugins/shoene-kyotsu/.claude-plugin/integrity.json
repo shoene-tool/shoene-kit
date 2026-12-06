@@ -4,7 +4,7 @@
  "files": {
   ".claude-plugin/plugin.json": "4197f32f87b3965f1b63c40cca300f5d116e12fbd392f6a623c71ccaebec8168",
   "hooks/hooks.json": "93ca74f4035aa77b774eca5f90865df976b4e406e497ec1e826b51670655c9d2",
-  "scripts/dounyu_kakunin.py": "f8ca1d0c03a074ac2c5e02e6a161116fa122a00c428f99ed30daeca2358978b5",
+  "scripts/dounyu_kakunin.py": "2e84abc7d1cd90d51434346c8a4e5cbd2d069f5cfe31191b6ba10516fa2a3abd",
   "scripts/hyoujimei.py": "ed80b4e2a8347b05d7071e416c7a58cc10ebaaf535446fdcf9265350f96acd29",
   "scripts/konkyo.py": "70e82877bdff2badc85647d019f067a025c75e83a48b6daceb5975135ce6170d",
   "scripts/license_check.py": "d3aabe8b57ac78cdad9d7df012ed4541057086671b2f59d03be495326629327b",
@@ -24,13 +24,13 @@
   "skills/hiroi-zumen/scripts/make_hiroi_template.py": "16426905413c1f1406ec761e0e99a74abed9647cba56caa88d2cb6214b86afb4",
   "skills/hiroi-zumen/scripts/survey_pdf.py": "e0e35389ed784c703e3176808545e440f610254e08a25fe4d60af7daadbbe7db",
   "skills/hiroi-zumen/scripts/集計表入力_例.yaml": "ea6d532b7c04e36cc38fff57fcdef94ff3a108a6e536db1553475b8cac926ac3",
-  "skills/kousin/SKILL.md": "b88b5c64940b56972057673aead95223e0a727d10a0a0d81f4f3875563c93c54",
+  "skills/kousin/SKILL.md": "36bce1da5c9f256b13ba83e226c774ef2f4f42a86dc4052faebeaa2b223ecc2a",
   "skills/mail-sakusei/SKILL.md": "16f910dc63d1e4713be177f74aa1e7a75bc5d7fee6adae37563d6bee87a99065",
   "skills/shoene-kihon/SKILL.md": "ca440154d671b73fb2d103423e57c1e763f24e37bda343a10b75c332095e642f",
   "skills/shoene-kihon/references/段の順番と根拠資料.md": "e0e980335e3ee4efa6cc1f717453d420ffd7791222c51fdac4b00aac12be9742",
   "skills/shoene-setup/SKILL.md": "1ce33aee9d2a43829097a99501703f777f110bb40797240bb5aeea93f3706c46",
-  "skills/shoene-setup/references/コマンドの案内.md": "42b3781f0e840756f965e3e13a1ec201134d2929eaf62f9b0b63c2e39e6e2126",
-  "skills/shoene-setup/references/必要な道具と入れ方.md": "c62cdafb17bd8efeee6a195d3697c063ab773f56882537d22225d55e52f2a710",
+  "skills/shoene-setup/references/コマンドの案内.md": "e4b5d9289d60a96aecd907e1d5921af8491dbd96230d6c816c1f8c1a51d5f2ee",
+  "skills/shoene-setup/references/必要な道具と入れ方.md": "0221c4ba1e6471384fffa1b98e8b253d43d50e370f2bd487936f30455eb91240",
   "skills/shoene-setup/scripts/make_roles.py": "f0db0e869bdcd19cab3c02bc401f6d2779b370be588c793fe130a62a0f243bae",
   "skills/shoene-setup/templates/CLAUDE.md": "a568abab7b17b5a7f8b3f213393c61ccd88ca949d6832e574c769f6147c81781",
   "skills/shoene-setup/templates/WEBプロ操作メモ.md": "33451f760c4091a8efc3594f8542ef305db2866a6ac01bb7fec197ecaed27297",
@@ -41,5 +41,5 @@
   "skills/uketsuke/SKILL.md": "56c1b1af99182a332296c3a2b3fe240d466c15052bb055e3163d13b02fe0e007",
   "skills/webpro-sousa/SKILL.md": "063ffe2f3657dabbbe88794bc035da7d9e944c520275d9bed21a01a55157a803"
  },
- "sig": "fpA0Kso0vpSXrBd1kMxzGXxLsdeDvqjiTsQJSGaS1NZp5QVfmgyQIbYbLuzRORt+o6oaDddwgoVjCN9ZImHcAw=="
+ "sig": "0v98tpghALpJIwNdKJwJZLEwjMD2yNEcgIzPCw3Cuv56ovZtU5OpqfKXcO9gSSHaj5nEpYd6tSRK4+MuK1v+CA=="
 }

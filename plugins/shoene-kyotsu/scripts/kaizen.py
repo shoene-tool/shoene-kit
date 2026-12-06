@@ -1,0 +1,193 @@
+# -*- coding: utf-8 -*-
+"""品質向上のための情報提供（改善メモ）への協力の同意と、止まった場面の記録（ベータ版）。
+
+使い方:
+  python -I "<このファイルの場所>" "<作業フォルダ>"           同意の画面を開いてすぐ戻る（Claude が実行してよい。答えるのはご本人）
+  python -I "<このファイルの場所>" --status                   答えを表示する（協力する／協力しない／まだ）
+  python -I "<このファイルの場所>" --yameru                   協力をやめる（ご本人が「やめる」と言ったときに Claude が実行してよい）
+
+- 協力は任意。協力しなくても、ツールはそのまま使える（作業は止めない）。
+- 答えは この PC の %USERPROFILE%/.claude/shoene-kit/情報提供の同意.json（人ごと・PC ごと）。Claude は作る・書き換えることができない
+  （license_guard.py が止める）。「協力する」を選べるのはご本人だけ（画面のボタン）。やめるのは --yameru でもできる。
+- 協力するを選んだ人の分だけ、ツールが作業を止めたとき（段の止め・導入確認・人数など）に、
+  いつ・どの止め・ツールの文（パスと数字は取りのぞく）を 作業フォルダ/省エネ設定/改善メモ/止まった記録.jsonl に貯める。
+- この版（1.0.1）は**何も送らない**。配布元へ送る仕組み（月に 1 回・送る前に機械で取りのぞく）は次の版で入れる。
+"""
+import datetime
+import hashlib
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+AGREE_VERSION = "2026-12-07"
+AGREE_TEXT = [
+    "配布元は、ベータ版をお使いの皆さまに、ツールを良くするための情報（改善メモ）のご提供をお願いしています。"
+    "ご協力は任意です。ご協力いただかなくても、ツールはそのままお使いいただけます。",
+    "1．ご提供いただくもの：ツールが止まった・間違えた場面（ツールが出した文）、分かりにくかった案内、作業で気づいたコツ（案件によらないもの）、"
+    "Claude の使用量の数字（建物の規模は「〜150㎡」のような幅）、ツールの版と使っている道具、ほしい機能やご感想。",
+    "2．ご提供いただかないもの：図面・PDF・画面の写真などのファイル、物件名・住所、施主・設計者・取引先などのお名前や連絡先、"
+    "面積・寸法・計算結果などの案件の数値、作業フォルダの場所、ライセンスキー。",
+    "3．送り方：本日から、上の 1 の情報を作業フォルダに貯め、月に 1 回、ツールが自動で配布元に送ります"
+    "（最初に送るのは、ツールの次の版を入れたあと、2027 年 1 月ごろの予定です。それまでは何も送りません）。"
+    "送る前に、ツールが 2 のものを機械で探して取りのぞきます。送ったものは、作業フォルダに控えが残ります。",
+    "4．秘密の扱い：配布元は、いただいた情報を秘密として扱い、ツールを良くするためだけに使います。第三者には渡しません。"
+    "公表するときは、どの事務所からかが分からない形にします。いただいた情報は、ベータ版が終わってから 1 年以内に消します。",
+    "5．やめる・消す：いつでも、Claude に「改善メモの協力をやめる」と頼めばやめられます。前に送ったものを消してほしいときは、配布元のお問い合わせ先にご連絡ください。",
+    "6．いただいた情報をもとにツールに入れた手順は、新しい版として、ツールをお使いの皆さまにお届けします。",
+]
+YES, NO = "協力する", "協力しない"
+LOG_DIR = ("省エネ設定", "改善メモ")
+LOG_NAME = "止まった記録.jsonl"
+PATH_RE = re.compile(r"(?:[A-Za-z]:[\\/]|\\\\|/)[^\s「」（）()、。:：]*|\S*[\\/]\S*")
+NUM_RE = re.compile(r"\d+(?:[.,]\d+)?")
+
+
+def record_path():
+    return os.path.join(os.path.expanduser("~"), ".claude", "shoene-kit", "情報提供の同意.json")
+
+
+def text_hash():
+    return hashlib.sha256("\n".join(AGREE_TEXT).encode("utf-8")).hexdigest()[:16]
+
+
+def status():
+    """"協力する"／"協力しない"／""（まだ答えていない・お願いの文が新しくなった・記録が読めない）。"""
+    try:
+        r = json.load(open(record_path(), encoding="utf-8"))
+    except Exception:
+        return ""
+    if r.get("版") != AGREE_VERSION or r.get("中身") != text_hash():
+        return ""
+    a = r.get("答え")
+    return a if a in (YES, NO) else ""
+
+
+def save(answer, how):
+    rec = {"版": AGREE_VERSION, "中身": text_hash(), "お願いの文": AGREE_TEXT, "答え": answer,
+           "日時": datetime.datetime.now().isoformat(timespec="seconds"), "PC": socket.gethostname(), "答え方": how}
+    p = record_path()
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    json.dump(rec, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+
+
+def command_line(work):
+    return f'python -I "{os.path.abspath(__file__)}" "{os.path.abspath(work)}"'
+
+
+def scrub(text):
+    """パス・数字を取りのぞき、長さを切る（案件名や値が入らないように。送る前には次の版でもう一度取りのぞく）。"""
+    t = PATH_RE.sub("〈場所〉", str(text))
+    t = NUM_RE.sub("#", t)
+    return re.sub(r"\s+", " ", t).strip()[:300]
+
+
+def log_stop(work, kind, text, tool=""):
+    """協力するの人だけ、止まった場面を手元に 1 行貯める。どんな失敗でも何もせずに戻る（作業を止めない）。"""
+    try:
+        if status() != YES:
+            return
+        d = os.path.join(work, *LOG_DIR)
+        os.makedirs(d, exist_ok=True)
+        p = os.path.join(d, LOG_NAME)
+        body = scrub(text)
+        try:
+            with open(p, encoding="utf-8") as f:
+                last = f.readlines()[-1:]
+            if last and json.loads(last[0]).get("文") == body:
+                return  # 同じ止めが続いたときは 1 回だけ
+        except Exception:
+            pass
+        ver = ""
+        try:
+            ver = json.load(open(os.path.join(os.path.dirname(HERE), ".claude-plugin", "plugin.json"), encoding="utf-8"))["version"]
+        except Exception:
+            pass
+        rec = {"日時": datetime.datetime.now().isoformat(timespec="minutes"), "止め": kind, "道具": re.sub(r"[^A-Za-z_]", "", tool)[:40],
+               "版": ver, "文": body}
+        with open(p, "a", encoding="utf-8", newline="\n") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    except Exception:
+        return
+
+
+# ---- 画面 ----
+def run_gui():
+    import tkinter as tk
+    from tkinter import messagebox, ttk
+
+    root = tk.Tk()
+    root.title("省エネ計算 自動ツール（ベータ版）　品質向上のための情報提供のお願い")
+    font = ("Yu Gothic UI", 11)
+    bold = ("Yu Gothic UI", 12, "bold")
+    root.geometry("820x640")
+    root.attributes("-topmost", True)
+    root.after(1500, lambda: root.attributes("-topmost", False))
+    body = ttk.Frame(root, padding=16)
+    body.pack(fill="both", expand=True)
+    tk.Label(body, text="品質向上のための情報提供についてのお願い（この PC を使う方ご本人が答えてください）", font=bold,
+             justify="left", anchor="w", wraplength=780).pack(fill="x", pady=(0, 8))
+    for t in AGREE_TEXT:
+        tk.Label(body, text=t, font=font, justify="left", anchor="w", wraplength=780).pack(fill="x", pady=(0, 6))
+    now = status()
+    if now:
+        tk.Label(body, text=f"今の答え：{now}（選び直せます）", font=font, fg="#1565c0", anchor="w").pack(fill="x", pady=(4, 0))
+
+    def answer(a):
+        q = ("上の内容に同意し、情報のご提供に協力します。よろしいですか？" if a == YES
+             else "協力しないを選びます。ツールはそのまま使えます。よろしいですか？")
+        if not messagebox.askyesno("情報提供", q, parent=root):
+            return
+        save(a, "画面")
+        messagebox.showinfo("情報提供", ("ご協力ありがとうございます。" if a == YES else "承りました。") +
+                            "\nClaude の画面に戻って「情報提供に答えた」と伝えてください。", parent=root)
+        root.destroy()
+
+    foot = ttk.Frame(root, padding=10)
+    foot.pack(fill="x")
+    tk.Button(foot, text="今は答えない", font=font, width=12, command=root.destroy).pack(side="right", padx=(8, 0))
+    tk.Button(foot, text="今は協力しない（ツールはそのまま使えます）", font=font, command=lambda: answer(NO)).pack(side="right", padx=(8, 0))
+    tk.Button(foot, text="同意して協力する", font=bold, bg="#1565c0", fg="white", command=lambda: answer(YES)).pack(side="right")
+    root.app = {"answer": answer}
+    return root
+
+
+def open_window():
+    exe = sys.executable
+    w = os.path.join(os.path.dirname(exe), "pythonw.exe")
+    if os.name == "nt" and os.path.exists(w):
+        exe = w
+    flags = 0x00000008 | 0x00000200 if os.name == "nt" else 0
+    subprocess.Popen([exe, "-I", os.path.abspath(__file__), "--gui"], creationflags=flags, close_fds=True)
+
+
+def main():
+    a = sys.argv[1:]
+    if "--status" in a:
+        print("【情報提供】" + (status() or "まだ答えていない"))
+        return
+    if "--yameru" in a:
+        save(NO, "やめる（Claude がご本人の言葉で実行）")
+        print("【情報提供】協力をやめました。これからは貯めません・送りません。前に貯めた記録は 省エネ設定/改善メモ/ にあります（消してかまいません）。")
+        return
+    if "--gui" in a:
+        root = run_gui()
+        root.mainloop()
+        return
+    if not a:
+        sys.exit(__doc__)
+    try:
+        import tkinter  # noqa: F401
+    except Exception:
+        sys.exit("この PC では画面を開けません。協力するかは、配布元にメールでお知らせください（協力しなくてもツールは使えます）。")
+    open_window()
+    print("情報提供のお願いの画面を開きました。ご本人に、画面のボタンで答えてもらってください（Claude は代わりに答えない。協力は任意）。")
+
+
+if __name__ == "__main__":
+    main()

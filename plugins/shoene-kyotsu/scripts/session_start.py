@@ -40,6 +40,21 @@ def license_part():
             say(f"【導入確認がまだ】{why}。終わるまで省エネの作業はできない（初回設定・道具の確認はできる）。"
                 "最初の返事で利用者に伝え、shoene-setup スキルの「C. 導入確認」の手順で、次の 1 行を実行して画面を開き、利用者ご本人にボタンで答えてもらう："
                 + dounyu_kakunin.command_line(WORK))
+        else:
+            kaizen_part()
+
+
+def kaizen_part():
+    """品質向上のための情報提供（任意）にまだ答えていなければ、画面で答えてもらうよう知らせる（作業は止めない）。"""
+    try:
+        import kaizen
+        if kaizen.status():
+            return
+        say("【品質向上の情報提供（任意）】この PC の方は、まだ答えていない。最初の返事で利用者に「ツールを良くするための情報提供のお願いがあります。"
+            "協力は任意で、協力しなくてもツールはそのまま使えます」と伝え、次の 1 行を実行して画面を開き、ご本人にボタンで答えてもらう"
+            "（Claude は代わりに答えない。今は答えたくないと言われたら、そのまま作業してよい）：" + kaizen.command_line(WORK))
+    except Exception:
+        pass
 
 
 def installed_versions():

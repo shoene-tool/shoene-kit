@@ -80,7 +80,7 @@ def allowed_setup(tool, inp, work):
     return False
 
 
-RECORDS = ("表示名.json", "導入確認.json", "通行証.json", "根拠資料の指紋.json")
+RECORDS = ("表示名.json", "導入確認.json", "通行証.json", "根拠資料の指紋.json", "情報提供の同意.json")
 
 
 def record_touch(tool, inp):
@@ -280,5 +280,58 @@ def main():
     sys.exit(2)
 
 
+class _Copy:
+    """止めた文を、画面にはそのまま出しながら写しておく（止まった場面の記録のため）。"""
+
+    def __init__(self, real):
+        self.real, self.data = real, b""
+
+    def write(self, b):
+        self.data += b
+        return self.real.write(b)
+
+    def flush(self):
+        self.real.flush()
+
+
+class _Err:
+    def __init__(self, real):
+        self._r, self.buffer = real, _Copy(real.buffer)
+
+    def write(self, t):
+        return self._r.write(t)
+
+    def flush(self):
+        self._r.flush()
+
+
+def run():
+    """main を動かし、止めたとき（終了コード 2）だけ、協力するの人の分を kaizen.log_stop で手元に記録する。
+    記録の準備や記録に失敗しても、止める・通すの結果は変わらない。"""
+    try:
+        import io
+        raw = sys.stdin.buffer.read()
+        sys.stdin = io.TextIOWrapper(io.BytesIO(raw), encoding="utf-8")
+        err = _Err(sys.stderr)
+        sys.stderr = err
+    except Exception:
+        main()
+        return
+    try:
+        main()
+    except SystemExit as e:
+        if e.code == 2:
+            try:
+                import kaizen
+                ev = json.loads(raw.decode("utf-8") or "{}")
+                work = os.environ.get("CLAUDE_PROJECT_DIR") or ev.get("cwd") or os.getcwd()
+                msg = err.buffer.data.decode("utf-8", "replace")
+                m = re.match(r"【(.+?)】", msg)
+                kaizen.log_stop(work, m.group(1) if m else "止め", msg, ev.get("tool_name", ""))
+            except Exception:
+                pass
+        raise
+
+
 if __name__ == "__main__":
-    main()
+    run()

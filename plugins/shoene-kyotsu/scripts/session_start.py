@@ -32,6 +32,14 @@ def license_part():
         return
     r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "license_check.py"), WORK], capture_output=True, timeout=30)
     say(r.stdout.decode("utf-8", "replace").strip())
+    if r.returncode == 0:
+        sys.path.insert(0, HERE)
+        import dounyu_kakunin
+        why = dounyu_kakunin.status(WORK)
+        if why:
+            say(f"【導入確認がまだ】{why}。終わるまで省エネの作業はできない（初回設定・道具の確認はできる）。"
+                "最初の返事で利用者に伝え、shoene-setup スキルの「C. 導入確認」の手順で、次の 1 行を実行して画面を開き、利用者ご本人にボタンで答えてもらう："
+                + dounyu_kakunin.command_line(WORK))
 
 
 def installed_versions():

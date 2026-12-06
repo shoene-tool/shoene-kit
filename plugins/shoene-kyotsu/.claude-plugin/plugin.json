@@ -1,8 +1,8 @@
 {
   "name": "shoene-kyotsu",
-  "displayName": "省エネ計算 自動ツール（共通）",
-  "version": "1.0.0",
-  "description": "省エネ計算の共通機能：図面→拾い図→集計表入力、WEBプログラムの操作、メール作成役、初回設定、更新確認、ライセンス",
+  "displayName": "Shoene Tool",
+  "version": "1.0.1",
+  "description": "土台（どのプランでも必ず最初に入れる）：図面→拾い図→集計表入力、WEBプログラムの操作、メール作成役、初回設定、更新確認、ライセンス",
   "author": { "name": "省エネ計算 自動ツール 配布元" },
   "license": "UNLICENSED"
 }

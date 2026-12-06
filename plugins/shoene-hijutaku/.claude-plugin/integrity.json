@@ -1,14 +1,14 @@
 {
  "plugin": "shoene-hijutaku",
- "version": "1.0.0",
+ "version": "1.0.1",
  "files": {
-  ".claude-plugin/plugin.json": "ae2f3cd29fdd80f481eb3b619f3d9d20d1f03252fc28283ad8ac09175cb07c01",
-  "skills/hijutaku/SKILL.md": "6a038215e43bdfcfbd1cfa2f7882ad26a3bba29b18caf30e2481e0800893cb43",
+  ".claude-plugin/plugin.json": "1db33fe0b9eb7582de242bf187eeefda58d28301f18e2eb7d054fb8ffc8a8c3a",
+  "skills/hijutaku/SKILL.md": "791526fe62c4073f6c113a19d169a9c3b84faa3d37cc5fc7a4915b5cc24888ec",
   "skills/hijutaku/scripts/excel_apply.ps1": "98bcc67d7eb85b83d6f3da1c4031381447d13cecefdabc54dfc0c31ea48194bc",
   "skills/hijutaku/scripts/excel_check.ps1": "362b05cccb955c02d6958f5f0d36830255ba18f28dade3282339978b578196f3",
   "skills/hijutaku/scripts/hijutaku_build.py": "05623e7a2e4e1fba0eddb096cbceb3ce56ac27413ec7ae56c4ed5ee0f77f5c5d",
   "skills/hijutaku/scripts/sheet_map.py": "78013e7cd952dca997746aef7ad3c683c4cb719f79d1a76278ebd84127334e1b",
   "skills/hijutaku/非住宅入力_例.yaml": "2707b61c950c76de150a00937562a90e5bfee821b3a64e1377073b3bc186defd"
  },
- "sig": "7ZLCFyZaeU9lyzEqAHDOkkaNJz7OqJCiF4ts73ys4QbhwTSNaMa/GoFIiXB1vSjdEcbx/7PfeGATHTYoci+rCQ=="
+ "sig": "e7Q0XoCCfFPwRqnGd+nFNRUqbEMVNOGqU/Z/2AytizhSVd1z87nDMhQ8YXP+/jKIrnulN9j7DSBBr8jk57WBDg=="
 }

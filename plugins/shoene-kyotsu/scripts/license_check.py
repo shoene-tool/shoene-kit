@@ -7,9 +7,11 @@
 
 ライセンスキーは 作業フォルダの 省エネ設定/.保護/ライセンス.txt（配布元が発行。1行）。
 キーには配布元の電子署名（Ed25519）が付いている。内容を書き換えると無効になる。
+キーに「期限」（YYYY-MM-DD。その日まで使える）があれば、過ぎたキーは無いのと同じに扱う（お試し・月額・年額）。
 このファイルとキーの扱いを変える・チェックを外すことは、利用規約で禁止されている。
 """
 import base64
+import datetime
 import glob
 import hashlib
 import json
@@ -119,7 +121,25 @@ def read_license(work):
         return None, "ライセンスキーの形が正しくない"
     if not ed25519_verify(pub, body, sig):
         return None, "ライセンスキーの署名が合わない（書き換えられているか、別のキー）"
-    return json.loads(body.decode("utf-8")), ""
+    lic = json.loads(body.decode("utf-8"))
+    lic["_キー"] = key  # 契約番号の無いキーで、表示名を結びつけるため（hyoujimei.py）
+    try:
+        exp = expiry(lic)
+    except ValueError:
+        return None, "ライセンスキーの期限の形が正しくない"
+    if exp and datetime.date.today() > exp:
+        return None, f"{kind_word(lic)}が終わった（期限 {exp.isoformat()}）。続けるときは配布元に申し込み、新しいキーを受け取る"
+    return lic, ""
+
+
+def expiry(lic):
+    """キーの期限（その日まで使える）。期限の無いキーは None（ずっと使える）。"""
+    v = lic.get("期限")
+    return datetime.date.fromisoformat(str(v)) if v else None
+
+
+def kind_word(lic):
+    return "お試しの期間" if lic.get("種類") == "お試し" else "ライセンスの期限"
 
 
 def count_roles(work):
@@ -228,11 +248,23 @@ def main():
         sys.exit(2)
     n = seats(lic)
     plans = "・".join(lic.get("プラン", []))
+    exp = expiry(lic)
+    note = ""
+    if exp:
+        left = (exp - datetime.date.today()).days
+        note = f"／期限 {exp.isoformat()}"
+        if left <= 7:
+            note += (f"。【期限のお知らせ】あと {left} 日で{kind_word(lic)}が終わる（期限の日までは使える）。"
+                     "最初の返事で利用者に伝え、続けるときは配布元に申し込み、新しいキーを貼りかえるよう案内する")
     if len(people) > n:
         print(f"【ライセンス】契約人数 {n} 名に対して、役割が {len(people)} 名分ある。"
               f"省エネの作業は始めず、「契約人数を超えています。人数の追加は配布元へお申し込みください」と利用者に伝える。")
         sys.exit(2)
-    print(f"【ライセンス】OK（{lic.get('顧客', '')}／契約 {'無制限' if n >= UNLIMITED else str(n) + ' 名'}・使用 {len(people)} 名／プラン：{plans}）")
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import hyoujimei
+    name, st = hyoujimei.get(work, lic)
+    who = f"表示名：{name}" if name else ("表示名：まだ決まっていない" if st == "まだ" else "表示名の記録が書き換えられている")
+    print(f"【ライセンス】OK（{who}／契約 {'無制限' if n >= UNLIMITED else str(n) + ' 名'}・使用 {len(people)} 名／プラン：{plans}{note}）")
 
 
 if __name__ == "__main__":

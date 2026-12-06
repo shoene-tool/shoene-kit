@@ -5,13 +5,17 @@
   python -I "<このファイルの場所>" "<作業フォルダ>"           同意の画面を開いてすぐ戻る（Claude が実行してよい。答えるのはご本人）
   python -I "<このファイルの場所>" --status                   答えを表示する（協力する／協力しない／まだ）
   python -I "<このファイルの場所>" --yameru                   協力をやめる（ご本人が「やめる」と言ったときに Claude が実行してよい）
+  python -I "<このファイルの場所>" --hikae "<作業フォルダ>" --種類 根拠|メーカー|その他 --名前 "<資料の名前>" [--url "<公開のURL>"] [--メモ "<何に使いたかったか>"]
+        使いたかったのにツールに入っていなかった資料（引用したかった根拠・メーカーの公式ページなど）を控える（Claude が実行する）
 
 - 協力は任意。協力しなくても、ツールはそのまま使える（作業は止めない）。
 - 答えは この PC の %USERPROFILE%/.claude/shoene-kit/情報提供の同意.json（人ごと・PC ごと）。Claude は作る・書き換えることができない
   （license_guard.py が止める）。「協力する」を選べるのはご本人だけ（画面のボタン）。やめるのは --yameru でもできる。
 - 協力するを選んだ人の分だけ、ツールが作業を止めたとき（段の止め・導入確認・人数など）に、
   いつ・どの止め・ツールの文（パスと数字は取りのぞく）を 作業フォルダ/省エネ設定/改善メモ/止まった記録.jsonl に貯める。
-- この版（1.0.1）は**何も送らない**。配布元へ送る仕組み（月に 1 回・送る前に機械で取りのぞく）は次の版で入れる。
+- 同じく協力するの人だけ、使いたかったのにツールに入っていなかった資料（資料の名前・公開の URL・何に使いたかったか）を
+  作業フォルダ/省エネ設定/改善メモ/使いたかった資料.jsonl に貯める（配布元がアップデートで足すため。送るときは必ず含める）。
+- この版は**何も送らない**。配布元へ送る仕組み（月に 1 回・送る前に機械で取りのぞく）は次の版で入れる。
 """
 import datetime
 import hashlib
@@ -25,12 +29,13 @@ import sys
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-AGREE_VERSION = "2026-12-07"
+AGREE_VERSION = "2026-12-07b"  # 使いたかった資料を足した（答え直してもらう）
 AGREE_TEXT = [
     "配布元は、ベータ版をお使いの皆さまに、ツールを良くするための情報（改善メモ）のご提供をお願いしています。"
     "ご協力は任意です。ご協力いただかなくても、ツールはそのままお使いいただけます。",
     "1．ご提供いただくもの：ツールが止まった・間違えた場面（ツールが出した文）、分かりにくかった案内、作業で気づいたコツ（案件によらないもの）、"
-    "Claude の使用量の数字（建物の規模は「〜150㎡」のような幅）、ツールの版と使っている道具、ほしい機能やご感想。",
+    "Claude の使用量の数字（建物の規模は「〜150㎡」のような幅）、ツールの版と使っている道具、ほしい機能やご感想、"
+    "引用したかったのにツールに入っていなかった根拠やメーカーの公式ページなど（資料の名前・公開されている URL・何に使いたかったか。アップデートで足すためです）。",
     "2．ご提供いただかないもの：図面・PDF・画面の写真などのファイル、物件名・住所、施主・設計者・取引先などのお名前や連絡先、"
     "面積・寸法・計算結果などの案件の数値、作業フォルダの場所、ライセンスキー。",
     "3．送り方：本日から、上の 1 の情報を作業フォルダに貯め、月に 1 回、ツールが自動で配布元に送ります"
@@ -123,17 +128,68 @@ def log_stop(work, kind, text, tool=""):
                 return  # 同じ止めが続いたときは 1 回だけ
         except Exception:
             pass
-        ver = ""
-        try:
-            ver = json.load(open(os.path.join(os.path.dirname(HERE), ".claude-plugin", "plugin.json"), encoding="utf-8"))["version"]
-        except Exception:
-            pass
+        ver = plugin_version()
         rec = {"日時": datetime.datetime.now().isoformat(timespec="minutes"), "止め": kind, "道具": re.sub(r"[^A-Za-z_]", "", tool)[:40],
                "版": ver, "文": body}
         with open(p, "a", encoding="utf-8", newline="\n") as f:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
     except Exception:
         return
+
+
+WANT_NAME = "使いたかった資料.jsonl"
+WANT_KINDS = ("根拠", "メーカー", "その他")
+URL_RE = re.compile(r"^https?://([A-Za-z0-9.-]+\.[A-Za-z]{2,})(?::\d+)?(/[^\s?#]*)?", re.I)
+LOCAL_HOST = re.compile(r"(^|\.)(localhost|local|lan|internal|intra|corp)$|^\d+(\.\d+){3}$", re.I)
+
+
+def clean_url(url):
+    """公開の http(s) の URL だけ。? と # のうしろ（人や案件の情報が入ることがある）は捨てる。社内・手元の URL は ""。"""
+    m = URL_RE.match(str(url or "").strip())
+    if not m or LOCAL_HOST.search(m.group(1)):
+        return ""
+    return ("https://" if url.strip().lower().startswith("https") else "http://") + m.group(1).lower() + (m.group(2) or "/")
+
+
+def scrub_name(text, names=()):
+    """資料の名前：案件名・担当者名・パスは取りのぞく。資料の名前の数字（告示の号・版の年）は残す。"""
+    t = str(text)
+    for n, rep in names:
+        t = t.replace(n, rep)
+    t = PATH_RE.sub("〈場所〉", t)
+    return re.sub(r"\s+", " ", t).strip()[:120]
+
+
+def log_want(work, kind, name, url="", memo=""):
+    """協力するの人だけ、使いたかった資料を手元に 1 行貯める。戻り値：控えた／協力しない人なので控えない／… の文。"""
+    if status() != YES:
+        return "控えていません（品質向上の情報提供に協力していないため。協力しなくてもツールはそのまま使えます）。"
+    names = local_names(work)
+    rec = {"日時": datetime.datetime.now().isoformat(timespec="minutes"),
+           "種類": kind if kind in WANT_KINDS else "その他",
+           "名前": scrub_name(name, names), "URL": clean_url(url), "メモ": scrub(memo, names)[:200], "版": plugin_version()}
+    if not rec["名前"] and not rec["URL"]:
+        return "控えていません（資料の名前か URL が要ります）。"
+    d = os.path.join(work, *LOG_DIR)
+    os.makedirs(d, exist_ok=True)
+    p = os.path.join(d, WANT_NAME)
+    try:
+        for line in open(p, encoding="utf-8"):
+            r = json.loads(line)
+            if (r.get("名前"), r.get("URL")) == (rec["名前"], rec["URL"]):
+                return "もう控えてあります（同じ資料）。"
+    except Exception:
+        pass
+    with open(p, "a", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    return "控えました（次の版で配布元に送り、アップデートで足すかを決めます）：" + (rec["名前"] or rec["URL"])
+
+
+def plugin_version():
+    try:
+        return json.load(open(os.path.join(os.path.dirname(HERE), ".claude-plugin", "plugin.json"), encoding="utf-8"))["version"]
+    except Exception:
+        return ""
 
 
 # ---- 画面 ----
@@ -194,6 +250,14 @@ def main():
     if "--yameru" in a:
         save(NO, "やめる（Claude がご本人の言葉で実行）")
         print("【情報提供】協力をやめました。これからは貯めません・送りません。前に貯めた記録は 省エネ設定/改善メモ/ にあります（消してかまいません）。")
+        return
+    if "--hikae" in a:
+        def opt(k):
+            return a[a.index(k) + 1] if k in a and a.index(k) + 1 < len(a) else ""
+        work = opt("--hikae")
+        if not work or not os.path.isdir(work):
+            sys.exit("【控え】作業フォルダが見つかりません：--hikae のあとに作業フォルダを書いてください。")
+        print("【控え】" + log_want(work, opt("--種類"), opt("--名前"), opt("--url"), opt("--メモ")))
         return
     if "--gui" in a:
         root = run_gui()

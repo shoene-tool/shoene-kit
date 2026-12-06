@@ -31,6 +31,7 @@ import hyoujimei  # noqa: E402
 
 CONSENT_VERSION = "2026-12-07"
 CONSENT = [
+    "このツールはベータ版（試しに使っていただく版）です。思わぬ誤りや、途中で止まることがあると分かったうえで使います。AI が作ったもの（拾い図・集計表・根拠資料・計算結果）は、必ず人が確かめてから使います。",
     "拾い図・集計表・計算結果・提出する書類は、最後に担当者ご本人が確かめ、責任を持ちます。AI の結果を確かめずにそのまま提出しません。",
     "Claude のアカウントは 1 人に 1 つです。アカウントを人と共有しません。",
     "契約の人数を超えて、担当者（省エネ作業役・省エネ相談役）を登録しません。",
@@ -160,7 +161,7 @@ def run_gui(work):
 
     lic, why = license_check.read_license(work)
     root = tk.Tk()
-    root.title("省エネ計算 自動ツール　導入確認")
+    root.title("省エネ計算 自動ツール（ベータ版）　導入確認")
     if not lic:
         root.withdraw()
         messagebox.showerror("導入確認", f"先にライセンスキーを置いてください。\n（{why}）")
@@ -198,7 +199,8 @@ def run_gui(work):
         w.pack(fill="x", pady=pady)
         return w
 
-    label(body, "省エネ計算 自動ツールを使い始める前に、次の質問にお答えください（この PC を使う方ご本人が答えてください）。", font, pady=(0, 10))
+    label(body, "省エネ計算 自動ツールを使い始める前に、次の質問にお答えください（この PC を使う方ご本人が答えてください）。", font, pady=(0, 4))
+    label(body, "この版はベータ版です。AI が作ったもの（拾い図・集計表・根拠資料・計算結果）は、必ず人が確かめてから使ってください。", font, fg="#c62828", pady=(0, 10))
     tool_vars, consent_vars, name_var = [], [], tk.StringVar()
     sec = iter("123456")
     if need_pc:

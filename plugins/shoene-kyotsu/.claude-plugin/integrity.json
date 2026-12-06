@@ -2,9 +2,9 @@
  "plugin": "shoene-kyotsu",
  "version": "1.0.1",
  "files": {
-  ".claude-plugin/plugin.json": "555f163b422a21fd64fdaa6db8f9dc67aad8a1ee3d8d15ad8e8b980cdb21fddc",
+  ".claude-plugin/plugin.json": "4197f32f87b3965f1b63c40cca300f5d116e12fbd392f6a623c71ccaebec8168",
   "hooks/hooks.json": "93ca74f4035aa77b774eca5f90865df976b4e406e497ec1e826b51670655c9d2",
-  "scripts/dounyu_kakunin.py": "a34c418b94ae759fd76ea987336cd527482affd43f692effe76bce202ab17dca",
+  "scripts/dounyu_kakunin.py": "f8ca1d0c03a074ac2c5e02e6a161116fa122a00c428f99ed30daeca2358978b5",
   "scripts/hyoujimei.py": "ed80b4e2a8347b05d7071e416c7a58cc10ebaaf535446fdcf9265350f96acd29",
   "scripts/konkyo.py": "70e82877bdff2badc85647d019f067a025c75e83a48b6daceb5975135ce6170d",
   "scripts/license_check.py": "d3aabe8b57ac78cdad9d7df012ed4541057086671b2f59d03be495326629327b",
@@ -41,5 +41,5 @@
   "skills/uketsuke/SKILL.md": "56c1b1af99182a332296c3a2b3fe240d466c15052bb055e3163d13b02fe0e007",
   "skills/webpro-sousa/SKILL.md": "063ffe2f3657dabbbe88794bc035da7d9e944c520275d9bed21a01a55157a803"
  },
- "sig": "RVCswryWVS0eL0UF7cNaAo3ZLyQ8QLJo5kkyb7VxraJtxZpElHJOfo1/TdT/F/Tr5in+QwPlYxS4v8SeSC+SCw=="
+ "sig": "fpA0Kso0vpSXrBd1kMxzGXxLsdeDvqjiTsQJSGaS1NZp5QVfmgyQIbYbLuzRORt+o6oaDddwgoVjCN9ZImHcAw=="
 }

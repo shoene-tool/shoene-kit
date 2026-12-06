@@ -2,11 +2,11 @@
  "plugin": "shoene-jutaku",
  "version": "1.0.1",
  "files": {
-  ".claude-plugin/plugin.json": "034068335f3d1106b4a7d8c315a1fd2a9e7076ce3ac9666f7a1ac13b4b676413",
+  ".claude-plugin/plugin.json": "915cade6c3128561723b43419e05363997495a7a0e9fa80aefff0842115c5c06",
   "skills/gaihi-jutaku/SKILL.md": "7309ded7907a895b4b7551222ce5289736a7c88131fc4aa8a1f9faac8dc85e6e",
   "skills/gaihi-jutaku/scripts/gaihi_build.py": "480a7fcdff8d6d83d05a7f33efcc418c6bde8af360f5cd16a1310c66fcf591d0",
   "skills/ichiji-jutaku/SKILL.md": "597eb24e849109b92f78656d329f53b55504e3b8a44746207278e820c7dedbad",
   "skills/ichiji-jutaku/設備入力_例.yaml": "e8c7cce662efc32c116f68f8fd6df20d898caef59268bfa306085860af13343c"
  },
- "sig": "ByjjlCodrhJCWftZMJin1P1RUkK5LayvClfIIOyddzKJlfKMHjwCuaa4G2b4LMBX0ImsVoQodUtZvFPA6tw7DA=="
+ "sig": "oZOcFZ0V6XYjvBMtEmnkMJP5z4fftzBt9bbhMIyDSSK494dKwFnT/IXZDvqfx6LBMn8Rp/+zmr7/QJhIBniUBQ=="
 }

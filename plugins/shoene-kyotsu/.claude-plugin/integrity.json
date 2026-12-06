@@ -6,7 +6,7 @@
   "hooks/hooks.json": "93ca74f4035aa77b774eca5f90865df976b4e406e497ec1e826b51670655c9d2",
   "scripts/dounyu_kakunin.py": "2e84abc7d1cd90d51434346c8a4e5cbd2d069f5cfe31191b6ba10516fa2a3abd",
   "scripts/hyoujimei.py": "ed80b4e2a8347b05d7071e416c7a58cc10ebaaf535446fdcf9265350f96acd29",
-  "scripts/kaizen.py": "da32913d2334fb5788e9d9b2307da7b75c0d71f74e6d26a93baea50e01d1d817",
+  "scripts/kaizen.py": "5ad48607ad84734b6680d28c086f0e7d268acc772b544e0d0a6bfcda662d58c8",
   "scripts/konkyo.py": "70e82877bdff2badc85647d019f067a025c75e83a48b6daceb5975135ce6170d",
   "scripts/license_check.py": "d3aabe8b57ac78cdad9d7df012ed4541057086671b2f59d03be495326629327b",
   "scripts/license_guard.py": "7c3051e0350056914e20e8aa08cbaf9f78ecea84274c6ba5f17d22c3db8ab8f7",
@@ -42,5 +42,5 @@
   "skills/uketsuke/SKILL.md": "56c1b1af99182a332296c3a2b3fe240d466c15052bb055e3163d13b02fe0e007",
   "skills/webpro-sousa/SKILL.md": "063ffe2f3657dabbbe88794bc035da7d9e944c520275d9bed21a01a55157a803"
  },
- "sig": "oUxwW9Lxwl6rpRNxY743qTNw1VPagyS7RUlzXocR98PzPn4wHvusVThMTAV93NU5GVj3izkOz/rhOANGZjaJDg=="
+ "sig": "VVEzs0bFrAFTgxOIh4TifyyrVAAjamEmtHiBVA7x19hIbrlY66EaKdDLiNnuPLA4WgfPQA0iRPXHNs22XgfGBA=="
 }

@@ -44,7 +44,8 @@ AGREE_TEXT = [
 YES, NO = "協力する", "協力しない"
 LOG_DIR = ("省エネ設定", "改善メモ")
 LOG_NAME = "止まった記録.jsonl"
-PATH_RE = re.compile(r"(?:[A-Za-z]:[\\/]|\\\\|/)[^\s「」（）()、。:：]*|\S*[\\/]\S*")
+_NP = r"[^\s「」（）()、。:：→<>]"
+PATH_RE = re.compile(r"[A-Za-z]:[\\/]" + _NP + "*|" + _NP + "*[\\/]" + _NP + "*")
 NUM_RE = re.compile(r"\d+(?:[.,]\d+)?")
 
 
@@ -80,9 +81,28 @@ def command_line(work):
     return f'python -I "{os.path.abspath(__file__)}" "{os.path.abspath(work)}"'
 
 
-def scrub(text):
-    """パス・数字を取りのぞき、長さを切る（案件名や値が入らないように。送る前には次の版でもう一度取りのぞく）。"""
-    t = PATH_RE.sub("〈場所〉", str(text))
+def local_names(work):
+    """この作業フォルダの担当者のフォルダ名と案件フォルダ名（記録から取りのぞくため）。[(名前, 置きかえ)]"""
+    out = []
+    base = os.path.join(work, "担当")
+    try:
+        for p in os.listdir(base):
+            out.append((p, "〈担当〉"))
+            try:
+                out += [(c, "〈案件〉") for c in os.listdir(os.path.join(base, p, "案件"))]
+            except Exception:
+                pass
+    except Exception:
+        pass
+    return sorted({x for x in out if len(x[0]) >= 2}, key=lambda x: -len(x[0]))
+
+
+def scrub(text, names=()):
+    """案件名・担当者名・パス・数字を取りのぞき、長さを切る（送る前には次の版でもう一度取りのぞく）。"""
+    t = str(text)
+    for n, rep in names:
+        t = t.replace(n, rep)
+    t = PATH_RE.sub("〈場所〉", t)
     t = NUM_RE.sub("#", t)
     return re.sub(r"\s+", " ", t).strip()[:300]
 
@@ -95,7 +115,7 @@ def log_stop(work, kind, text, tool=""):
         d = os.path.join(work, *LOG_DIR)
         os.makedirs(d, exist_ok=True)
         p = os.path.join(d, LOG_NAME)
-        body = scrub(text)
+        body = scrub(text, local_names(work))
         try:
             with open(p, encoding="utf-8") as f:
                 last = f.readlines()[-1:]

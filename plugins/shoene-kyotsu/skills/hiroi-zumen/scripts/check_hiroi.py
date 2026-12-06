@@ -1,0 +1,104 @@
+# -*- coding: utf-8 -*-
+"""できた拾い図の自己確認（references/01_拾い図の作り方.md 3.6）。整合確認ではない。
+
+確かめること:
+  1. 注釈を外すと元図面と同じになるか（各頁を画像にして画素を比べる）
+  2. 各頁に題名があるか：いちばん大きい文字（12pt 以上）が「拾い図」で始まるか、「様式」「共通」を含むか。
+     題名に「（集計表 …）」計算ソフトの名前が入っていないか。熱橋の頁は「見下げ」「見上げ」があるか
+  3. テキストボックスの書式：游ゴシック Medium（太字なし）・8pt 以上
+  4. 注釈が図面枠（頁でいちばん大きい四角形の線）の内側にあるか
+
+使い方:
+  python -I check_hiroi.py <拾い図.pdf> <元図面の写し.pdf> --pages 5,15,6
+    --pages  拾い図の各頁が元図面の何頁目を写したものか（1 始まり、拾い図の頁の順に）
+"""
+import argparse
+import os
+import re
+import sys
+import tempfile
+
+import pymupdf as fitz
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hiroi_lib import find_frame  # noqa: E402
+
+
+def strip_annots(path, tmpdir):
+    d = fitz.open(path)
+    for pg in d:
+        for a in list(pg.annots() or []):
+            pg.delete_annot(a)
+    p = os.path.join(tmpdir, "no_annots.pdf")
+    d.save(p)
+    d.close()
+    return fitz.open(p)   # 保存して開き直してから画像にする（乗算の四角形が残ることがあるため）
+
+
+def same_pixels(p1, p2, dpi=100):
+    a = p1.get_pixmap(dpi=dpi, annots=False)
+    b = p2.get_pixmap(dpi=dpi, annots=False)
+    return (a.width, a.height) == (b.width, b.height) and a.samples == b.samples
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("hiroi")
+    ap.add_argument("src")
+    ap.add_argument("--pages", required=True)
+    ap.add_argument("--dpi", type=int, default=100)
+    a = ap.parse_args()
+    pages = [int(x) for x in a.pages.split(",")]
+    ng = 0
+    with tempfile.TemporaryDirectory() as td:
+        h = strip_annots(a.hiroi, td)
+        s = fitz.open(a.src)
+        if h.page_count != len(pages):
+            print(f"NG 頁の数が違う：拾い図 {h.page_count} 頁、--pages {len(pages)} 個")
+            ng += 1
+        for i, sp in enumerate(pages[: h.page_count]):
+            ok = same_pixels(h[i], s[sp - 1], a.dpi)
+            print(f"{'OK' if ok else 'NG'} 頁{i + 1}（元図面 {sp} 頁）：注釈を外すと元図面と{'同じ' if ok else '違う（注釈でない描き込みがある）'}")
+            ng += 0 if ok else 1
+        h.close()
+    d = fitz.open(a.hiroi)
+    for pg in d:
+        texts, bad, outside = [], [], []
+        frame = find_frame(pg)
+        M = pg.rotation_matrix
+        for an in pg.annots() or []:
+            r = an.rect * M
+            if not frame.contains(fitz.Rect(r.x0 + 1, r.y0 + 1, r.x1 - 1, r.y1 - 1)):
+                outside.append(an.type[1])
+            if an.type[1] != "FreeText":
+                continue
+            t = (an.info.get("content") or "")
+            ds = d.xref_get_key(an.xref, "DS")[1]
+            m = re.search(r"font-size:([\d.]+)pt", ds)
+            size = float(m.group(1)) if m else 0
+            texts.append((size, t))
+            if "游ゴシック Medium" not in ds or size < 8:
+                bad.append(t[:20])
+        n = pg.number + 1
+        title = max(texts)[1] if texts and max(texts)[0] >= 12 else ""
+        ok = bool(title) and (title.startswith("拾い図") or "様式" in title or "共通" in title)
+        print(f"{'OK' if ok else 'NG'} 頁{n}：題名 {title!r}" if title else f"NG 頁{n}：題名（12pt 以上の文字）が見つからない")
+        ng += 0 if ok else 1
+        if "（集計表" in title or "A-repo" in title.replace("ー","-"):
+            print(f"NG 頁{n}：題名に「（集計表 …）」か計算ソフトの名前が入っている（名前を集計表のシート名とそろえるだけにする）")
+            ng += 1
+        if "熱橋" in title and not ("見下げ" in title or "見上げ" in title):
+            print(f"NG 頁{n}：熱橋の頁の題名に「見下げ」「見上げ」が無い")
+            ng += 1
+        if bad:
+            print(f"NG 頁{n}：游ゴシック Medium 8pt 以上でない文字 {len(bad)} 個（例 {bad[:3]}）")
+            ng += 1
+        if outside:
+            print(f"NG 頁{n}：図面枠の外に出ている注釈 {len(outside)} 個（{sorted(set(outside))}）")
+            ng += 1
+    print("結果:", "すべて OK" if ng == 0 else f"NG {ng} 件")
+    sys.exit(1 if ng else 0)
+
+
+if __name__ == "__main__":
+    main()

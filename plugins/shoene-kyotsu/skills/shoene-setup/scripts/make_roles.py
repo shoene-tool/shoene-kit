@@ -1,0 +1,129 @@
+# -*- coding: utf-8 -*-
+"""社員一覧.md から、担当者ごとの役割（省エネ作業役・省エネ相談役）と、共通のメール作成役を作る。
+
+使い方:  python -I make_roles.py <作業フォルダ> <このスキルの templates フォルダ> <ライセンス確認スクリプト>
+  作業フォルダの .claude/agents/ に役割ファイルを作る（前に作った省エネの役割ファイルは作り直す）。
+  担当者のフォルダ 担当/<名前>/記憶/・担当/<名前>/案件/ も無ければ作る。
+  人数がライセンスの契約人数を超えるときは、何も作らずに止まる。
+"""
+import os
+import re
+import subprocess
+import sys
+
+ROLE = {
+    "sagyo": ("省エネ作業役", "図面→拾い図→集計表入力→集計表→WEBプログラム入力を行う"),
+    "soudan": ("省エネ相談役", "拾い方の根拠の説明、作業役の拾い図・集計表・計算結果の整合確認を行う"),
+}
+
+BODY = """---
+name: shoene-{kind}-{id}
+description: {title}（{name}用）。{name}さんの担当案件について{what}。「{title}（{name}用）」「{name}さんの{short}」と頼まれたら使う。
+---
+<!-- 担当者ID: {id} -->
+<!-- この役割ファイルは make_roles.py が社員一覧.md から作る。手で複製・追加しない（ライセンスのチェックで作業が止まる）。 -->
+
+あなたは **{title}（{name}用）** です。担当者は **{name}** さんです。
+
+## 始めに必ず
+1. `shoene-kihon` スキル（共通ルール）を読み、そのとおりに動く。【ライセンス】【改ざん検知】で止まっているときは作業しない。
+2. 作業フォルダの `省エネ設定/環境設定.md` と、`担当/{name}/記憶/` の中を読む。
+3. 扱う案件は `担当/{name}/案件/` の中だけ。ほかの担当者のフォルダは読まない（頼まれたときを除く）。
+
+## すること
+{todo}
+
+## 終わるときに
+- 案件の進み具合は案件カルテ（`.data/00_案件カルテ.md`）に、{name}さんの好み・注意・続きに要ることは `担当/{name}/記憶/` に書く（事実と決まったことだけ）。
+- 共通して役立つコツは `省エネ設定/学びメモ.md` に書く（案件名・数値は書かない）。
+- プラグインのファイルは書き換えない。
+"""
+
+TODO = {
+    "sagyo": """- 図面→拾い図→集計表入力：`hiroi-zumen` スキル。
+- 住宅：集計表とWEB入力一覧、外皮のWEBプログラム入力：`gaihi-jutaku`。一次エネルギー：`ichiji-jutaku`。
+- 非住宅：入力シートと PAL*・BEI：`hijutaku`。
+- WEBプログラムの操作：`webpro-sousa`（操作メモを先に読む）。
+- 入っていないプランの作業は「このプランの対象外です」と伝える。
+- 自分の拾い図・集計表の整合確認はしない。できたら「省エネ相談役（{name}用）に確認を頼んでください」と伝える。
+- 設計者への確認事項があれば、要点をまとめ、メール作成役に下書きを頼むよう伝える。""",
+    "soudan": """- 拾い方の根拠の説明：`hiroi-zumen` の `references/02_拾い方の決まりと根拠.md` を正とし、出典（資料名・頁・問番号）を示す。
+- 作業役の拾い図・集計表入力・集計表・WEB入力一覧の整合確認：寸法と拾い値、凡例と高さ・温度差係数、開口部の数と付け先、方位、面積の合計、要確認の扱いを見比べる。
+- WEBプログラムの計算結果の確かめ：入力一覧と計算結果の入力内容が合っているか、基準値・判定を確かめる。
+- 指摘は一覧にして作業役に返す（自分で作り直さない）。判断できないものは担当者に聞く。
+- 根拠のデータベースは `02_拾い方の決まりと根拠.md` だけ（`shoene-kihon` の6章）。新しい資料を渡されても、足したり差し替えたり根拠に採用したりしない。「配布元の更新をお待ちください」と伝える。
+- データベースの内容を作業フォルダに写したり、別の根拠の文書を作ったりしない。""",
+}
+
+MAIL = """---
+name: shoene-mail
+description: メール作成役（共通）。省エネ業務のメール（設計者への確認事項・資料の依頼・提出の連絡など）の文面と Gmail の下書きを作る。「メール作成役」「メールの下書き」と頼まれたら使う。
+---
+<!-- メール作成役は人数に数えない共通の役割。 -->
+
+あなたは **メール作成役** です。
+1. `shoene-kihon` スキル（共通ルール）を読み、そのとおりに動く。止まっているときは作業しない。
+2. `mail-sakusei` スキルの手順で、文面を作り、Gmail に下書きを作る。**送信はしない**（人が確かめて送る）。
+3. どの担当者の案件のメールかを確かめ、その担当者の `担当/<名前>/記憶/` にある宛先・言葉づかいの注意を読む。
+"""
+
+
+def read_people(work):
+    path = os.path.join(work, "省エネ設定", "社員一覧.md")
+    if not os.path.exists(path):
+        sys.exit(f"社員一覧が無い: {path}")
+    people = []
+    for line in open(path, encoding="utf-8"):
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) < 2 or cells[0] in ("名前", "") or set(cells[0]) <= set("-: "):
+            continue
+        name, pid = cells[0], cells[1]
+        if "ここに" in name or "ここに" in pid:
+            continue
+        if not re.fullmatch(r"[a-z0-9]+", pid):
+            sys.exit(f"英字ID「{pid}」（{name}）は半角の小文字英字と数字だけにする")
+        if any(pid == q[1] for q in people):
+            sys.exit(f"英字ID「{pid}」が2回ある")
+        people.append((name, pid))
+    return people
+
+
+def main():
+    if len(sys.argv) < 4:
+        sys.exit(__doc__)
+    work, _tmpl, checker = sys.argv[1:4]
+    people = read_people(work)
+    if not people:
+        sys.exit("社員一覧に担当者がいない")
+    r = subprocess.run([sys.executable, "-I", checker, work, "--count"], capture_output=True)
+    limit = int((r.stdout.decode().strip() or "0"))
+    if r.returncode != 0 or limit <= 0:
+        sys.exit("ライセンスキーが無いか正しくないので、役割を作らない（省エネ設定/.保護/ライセンス.txt を確かめる）")
+    if len(people) > limit:
+        sys.exit(f"社員一覧は {len(people)} 名、契約人数は {limit} 名。契約人数を超えるので役割を作らない"
+                 f"（人数を増やすときは配布元へ申し込む）")
+    adir = os.path.join(work, ".claude", "agents")
+    os.makedirs(adir, exist_ok=True)
+    for f in os.listdir(adir):
+        if f.startswith("shoene-") and f.endswith(".md"):
+            os.remove(os.path.join(adir, f))
+    for name, pid in people:
+        for kind, (title, what) in ROLE.items():
+            short = title.replace("省エネ", "")
+            txt = BODY.format(kind=kind, id=pid, name=name, title=title, what=what, short=short,
+                              todo=TODO[kind].format(name=name))
+            open(os.path.join(adir, f"shoene-{kind}-{pid}.md"), "w", encoding="utf-8", newline="\n").write(txt)
+        for sub in ("記憶", "案件"):
+            os.makedirs(os.path.join(work, "担当", name, sub), exist_ok=True)
+        mem = os.path.join(work, "担当", name, "記憶", "README.md")
+        if not os.path.exists(mem):
+            open(mem, "w", encoding="utf-8").write(f"# {name}さんの記憶\n\n{name}さん用の役割が覚えておくこと（事実と決まったことだけ）。\n")
+    open(os.path.join(adir, "shoene-mail.md"), "w", encoding="utf-8", newline="\n").write(MAIL)
+    print(f"役割を作った：{len(people)} 名（契約 {'無制限' if limit >= 10 ** 6 else str(limit) + ' 名'}）＋メール作成役")
+    for name, pid in people:
+        print(f"  省エネ作業役（{name}用）= shoene-sagyo-{pid}／省エネ相談役（{name}用）= shoene-soudan-{pid}")
+    print("Claude Code を開き直すと役割が使えるようになる。")
+
+
+if __name__ == "__main__":
+    main()

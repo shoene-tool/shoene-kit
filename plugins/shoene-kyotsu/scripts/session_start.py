@@ -1,0 +1,147 @@
+# -*- coding: utf-8 -*-
+"""セッションの始めに自動で動く（hooks/hooks.json の SessionStart）。
+
+1. ライセンス（契約人数）を確かめる。
+2. 配布所に新しい版が出ていないかを確かめる（git で配布所を読み、手元の版と比べる）。
+出力は Claude への知らせとして会話に入る。失敗しても作業は止めない（ネットにつながらない時など）。
+"""
+import glob
+import json
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PLUGIN_ROOT = os.environ.get("CLAUDE_PLUGIN_ROOT") or os.path.dirname(HERE)
+WORK = os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
+MARKET = "shoene-kit"
+PLUGINS = ["shoene-kyotsu", "shoene-jutaku", "shoene-hijutaku"]
+
+
+def say(s):
+    sys.stdout.buffer.write((s + "\n").encode("utf-8"))
+
+
+def is_work_folder():
+    return os.path.exists(os.path.join(WORK, "省エネ設定"))
+
+
+def license_part():
+    if not is_work_folder():
+        say("【省エネ】この場所は省エネの作業フォルダではない（省エネ設定/ が無い）。初回なら shoene-setup スキルで設定する。")
+        return
+    r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "license_check.py"), WORK], capture_output=True, timeout=30)
+    say(r.stdout.decode("utf-8", "replace").strip())
+
+
+def installed_versions():
+    """手元に入っている各プラグインの版（~/.claude/plugins/cache/<market>/<plugin>/<版>/ の plugin.json）。"""
+    out = {}
+    home = os.path.expanduser("~")
+    for pl in PLUGINS:
+        best = None
+        for f in glob.glob(os.path.join(home, ".claude", "plugins", "cache", MARKET, pl, "*", ".claude-plugin", "plugin.json")):
+            try:
+                v = json.load(open(f, encoding="utf-8")).get("version")
+                if v and (best is None or ver(v) > ver(best)):
+                    best = v
+            except Exception:
+                pass
+        if best:
+            out[pl] = best
+    # このプラグイン自身は確実に分かる
+    try:
+        out["shoene-kyotsu"] = json.load(open(os.path.join(PLUGIN_ROOT, ".claude-plugin", "plugin.json"), encoding="utf-8"))["version"]
+    except Exception:
+        pass
+    return out
+
+
+def ver(v):
+    return tuple(int(x) if x.isdigit() else 0 for x in str(v).split("."))
+
+
+def market_dir():
+    home = os.path.expanduser("~")
+    for f in glob.glob(os.path.join(home, ".claude", "plugins", "marketplaces", "*", ".claude-plugin", "marketplace.json")):
+        try:
+            if json.load(open(f, encoding="utf-8")).get("name") == MARKET:
+                return os.path.dirname(os.path.dirname(f))
+        except Exception:
+            pass
+    return None
+
+
+def update_part():
+    md = market_dir()
+    if not md or not os.path.isdir(os.path.join(md, ".git")):
+        return
+    git = ["git", "-C", md]
+    try:
+        subprocess.run(git + ["fetch", "--quiet", "origin"], capture_output=True, timeout=20)
+        ref = subprocess.run(git + ["rev-parse", "--abbrev-ref", "origin/HEAD"], capture_output=True, timeout=10).stdout.decode().strip() or "origin/main"
+    except Exception:
+        return
+    have = installed_versions()
+    news = []
+    for pl in PLUGINS:
+        if pl not in have:
+            continue
+        r = subprocess.run(git + ["show", f"{ref}:plugins/{pl}/.claude-plugin/plugin.json"], capture_output=True, timeout=10)
+        if r.returncode != 0:
+            continue
+        try:
+            latest = json.loads(r.stdout.decode("utf-8")).get("version")
+        except Exception:
+            continue
+        if latest and ver(latest) > ver(have[pl]):
+            news.append(f"{pl}：{have[pl]} → {latest}")
+    if news:
+        log = subprocess.run(git + ["show", f"{ref}:更新履歴.md"], capture_output=True, timeout=10).stdout.decode("utf-8", "replace")
+        head = "\n".join(log.splitlines()[:15])
+        say("【更新のお知らせ】省エネのプラグインに新しい版がある：" + "、".join(news) + "。\n"
+            "最初の返事で利用者に「新しい版があります。更新しますか？」と聞く。はいなら kousin スキルの手順で更新する。\n"
+            "更新履歴（先頭）:\n" + head)
+
+
+def hide_protected():
+    """書き換えると作業が止まるもの（プラグイン本体・ライセンスキー・役割ファイル）の入ったフォルダを、
+    Windows の隠しフォルダにする（誤って触らないように）。中身は変えないので、改ざん検知には影響しない。
+    ファイルではなくフォルダに印を付ける（隠しファイルは上書きできないことがあるため）。"""
+    if os.name != "nt":
+        return
+    home = os.path.expanduser("~")
+    targets = [os.path.join(home, ".claude", "plugins", "cache", MARKET)]
+    md = market_dir()
+    if md:
+        targets.append(md)
+    if is_work_folder():
+        prot = os.path.join(WORK, "省エネ設定", ".保護")
+        os.makedirs(prot, exist_ok=True)
+        old = os.path.join(WORK, "省エネ設定", "ライセンス.txt")
+        new = os.path.join(prot, "ライセンス.txt")
+        if os.path.exists(old) and not os.path.exists(new):
+            os.replace(old, new)  # 前の場所にあれば隠しフォルダへ移す
+        targets += [prot, os.path.join(WORK, ".claude")]
+    for t in targets:
+        if os.path.isdir(t):
+            subprocess.run(["attrib", "+h", t], capture_output=True, timeout=10, creationflags=0x08000000)
+
+
+def main():
+    try:
+        hide_protected()
+    except Exception:
+        pass
+    try:
+        license_part()
+    except Exception as e:
+        say(f"【ライセンス】確かめられなかった（{e}）。kousin スキルの「困ったとき」を見る。")
+    try:
+        update_part()
+    except Exception:
+        pass
+
+
+if __name__ == "__main__":
+    main()

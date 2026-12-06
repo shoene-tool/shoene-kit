@@ -3,7 +3,12 @@
   "displayName": "Shoene Tool（非住宅・ベータ版）",
   "version": "1.0.1",
   "description": "非住宅プラン：モデル建物法・標準入力法（WEBPRO 非住宅版）の入力シート作成と PAL*・BEI の計算",
-  "author": { "name": "省エネ計算 自動ツール 配布元" },
+  "author": {
+    "name": "省エネ計算 自動ツール 配布元"
+  },
   "license": "UNLICENSED",
-  "dependencies": ["shoene-kyotsu"]
+  "dependencies": [
+    "shoene-kyotsu"
+  ],
+  "icon": "./.claude-plugin/icon.png"
 }

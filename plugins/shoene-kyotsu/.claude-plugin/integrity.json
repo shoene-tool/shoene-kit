@@ -2,7 +2,8 @@
  "plugin": "shoene-kyotsu",
  "version": "1.0.2",
  "files": {
-  ".claude-plugin/plugin.json": "1f8063ad019ad41f1f747ec975e7b0caeefd7136292545c6f1b66f478f7ecb66",
+  ".claude-plugin/icon.png": "945de6037a7510d31afdba4abda88572e77d9ea0dfc146edb0db3bc059324522",
+  ".claude-plugin/plugin.json": "6acbae5588a8cde7a1f8ae9f4d1e2e98bc97bd63d6984aefb136dff347ce21f9",
   "hooks/hooks.json": "93ca74f4035aa77b774eca5f90865df976b4e406e497ec1e826b51670655c9d2",
   "scripts/dounyu_kakunin.py": "2e84abc7d1cd90d51434346c8a4e5cbd2d069f5cfe31191b6ba10516fa2a3abd",
   "scripts/hyoujimei.py": "ed80b4e2a8347b05d7071e416c7a58cc10ebaaf535446fdcf9265350f96acd29",
@@ -42,5 +43,5 @@
   "skills/uketsuke/SKILL.md": "56c1b1af99182a332296c3a2b3fe240d466c15052bb055e3163d13b02fe0e007",
   "skills/webpro-sousa/SKILL.md": "063ffe2f3657dabbbe88794bc035da7d9e944c520275d9bed21a01a55157a803"
  },
- "sig": "H43Pq2gyiHzrebQGrCYQPFHYD6mm4BtadPWIu4iIoFJvtd+bsxLp4HeKPBrsG03F/lkHD423qX2i3NY1A16sBA=="
+ "sig": "fsdGXJVC7tYzqf6qFe8NMnbPUnuBYB/52cQSfRerDFp787nM76HW7Uv1Fz+QH2vEvFGJuBUaI4j11adxST1aBQ=="
 }

@@ -51,6 +51,50 @@ def allowed_fix(tool, inp, work):
     return False
 
 
+BROWSER = ("mcp__claude-in-chrome__", "mcp__Claude_Browser__", "mcp__remote-devices__Claude_Browser__")
+BROWSER_OK = {"computer", "find", "form_input", "read_page", "get_page_text", "navigate", "preview_start", "browser_batch",
+              "tabs_context", "tabs_context_mcp", "tabs_create", "tabs_create_mcp", "tabs_select", "tabs_close", "tabs_close_mcp",
+              "request_access"}
+KEY_PAGE = re.compile(r"https?://[^\s）)」>\]]+/pricing/license-key/")
+
+
+def key_page():
+    """ライセンスキー発行ページの URL。配布所の写し（plugins/marketplaces/shoene-kit/はじめに読む.md）から読む
+    （URL は配布するときに入る。プラグインの中には書かない）。見つからなければ空。"""
+    root = os.path.dirname(HERE)  # .../plugins/cache/shoene-kit/shoene-kyotsu/<版>
+    plugins = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(root))))
+    for f in (os.path.join(plugins, "marketplaces", "shoene-kit", "はじめに読む.md"),
+              os.path.join(os.path.expanduser("~"), ".claude", "plugins", "marketplaces", "shoene-kit", "はじめに読む.md")):
+        try:
+            m = KEY_PAGE.search(open(f, encoding="utf-8").read())
+            if m:
+                return m.group(0)
+        except OSError:
+            pass
+    return ""
+
+
+def host(url):
+    m = re.match(r"https?://([^/\s?#]+)", str(url or ""))
+    return m.group(1).lower() if m else ""
+
+
+def allowed_key_apply(tool, inp, page=None):
+    """ライセンスキーがまだ無い（期限切れも）ときに、ライセンスキー発行ページでの申し込みを Claude が補助する
+    ブラウザの操作だけ許す。開く先（url）は発行ページと同じサイトだけ。ページ内の操作（読む・欄に打つ・押す）は許す。"""
+    name = next((tool[len(p):] for p in BROWSER if tool.startswith(p)), None)
+    if name not in BROWSER_OK:
+        return False
+    if name == "browser_batch":
+        acts = inp.get("actions") or []
+        return isinstance(acts, list) and all(
+            isinstance(a, dict) and allowed_key_apply(BROWSER[0] + str(a.get("name", "")), a.get("input") or {}, page) for a in acts)
+    if "url" in inp:
+        page = key_page() if page is None else page
+        return bool(page) and host(inp.get("url")) == host(page)
+    return name != "preview_start"  # preview_start は url つきだけ
+
+
 KOUSIN = re.compile(r'(python|py)(\.exe)?\s+(-I\s+)?("([^"]+)"|\'([^\']+)\'|(\S+))(\s+--(入れ直し|見るだけ))?\s*')
 
 
@@ -310,12 +354,15 @@ def main():
         sys.exit(2)
     if allowed_fix(tool, ev.get("tool_input") or {}, work):
         sys.exit(0)
+    if not lic and allowed_key_apply(tool, ev.get("tool_input") or {}):
+        sys.exit(0)  # キーの申し込みの補助（発行ページだけ）
     if lic:
         msg = (f"【停止中】契約人数 {lic.get('人数')} 名に対して役割が {len(people)} 名分あるため、すべての作業を止めています。"
                f"役割を契約人数まで減らすまで、ほかの作業はできません。社員一覧.md から外す人を消し、"
                f"shoene-setup の「役割を作り直す」（make_roles.py）を実行してください。人数を増やすときは配布元へお申し込みください。")
     else:
-        msg = f"【停止中】{why}。すべての作業を止めています。配布元から受け取ったキーを 省エネ設定/.保護/ライセンス.txt に置いてください。"
+        msg = f"【停止中】{why}。すべての作業を止めています。配布元から受け取ったキーを 省エネ設定/.保護/ライセンス.txt に置いてください。" \
+              "キーがまだ無いときは、shoene-setup の「キーの申し込みの補助」の手順で、ライセンスキー発行ページでの申し込みを手伝えます（ブラウザは発行ページでだけ使えます）。"
     sys.stderr.buffer.write(msg.encode("utf-8"))
     sys.exit(2)
 

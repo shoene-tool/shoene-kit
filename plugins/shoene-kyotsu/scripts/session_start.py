@@ -42,6 +42,29 @@ def license_part():
                 + dounyu_kakunin.command_line(WORK))
         else:
             kaizen_part()
+            kaiwa_part()
+
+
+def kaiwa_part():
+    """役割はあるのに、この PC で役割ごとの会話を作ったか・聞かないかの記録が無ければ（更新のあとなど）、ボタンで聞くよう知らせる。"""
+    try:
+        import license_check
+        import kaiwa_kiroku
+        if not license_check.count_roles(WORK) or kaiwa_kiroku.status(WORK):
+            return
+        tanto = os.path.join(WORK, "担当")
+        have = [n for n in (sorted(os.listdir(tanto)) if os.path.isdir(tanto) else [])
+                if os.path.exists(os.path.join(tanto, n, ".data", "会話.md"))]
+        say("【役割ごとの会話】この PC では、まだ役割ごとの会話（省エネ作業役（〇〇用）・省エネ相談役（〇〇用））を作っていない。"
+            "最初の返事で、選択肢のポップアップ（AskUserQuestion）で「担当ごとに、作業役と相談役の会話を作りますか？"
+            "（会話を開けば役割どうしのやり取りが見え、直接話しかけられます）」と聞く（ボタンは「作る」「今はしない」「今後聞かない」）。\n"
+            "「作る」なら shoene-setup スキルの「E. 役割ごとの会話を作る」の 0・2〜5 を行い（分けるかはもう聞かない）、最後に次の 1 行で記録する：\n"
+            + kaiwa_kiroku.command_line(WORK, "作った") + "\n"
+            "「今後聞かない」なら次の 1 行で記録する：\n" + kaiwa_kiroku.command_line(WORK, "聞かない") + "\n"
+            "「今はしない」なら何も記録せず、そのまま作業してよい（次に起動したときにまた聞く）。"
+            + (f"\n会話の控え（会話.md）がすでにある人：{'・'.join(have)}。この PC で作った会話なら（会話の一覧で題名が見つかれば）、聞かずに「作った」と記録するだけでよい。" if have else ""))
+    except Exception:
+        pass
 
 
 def kaizen_part():

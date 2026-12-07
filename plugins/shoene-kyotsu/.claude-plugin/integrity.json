@@ -1,20 +1,21 @@
 {
  "plugin": "shoene-kyotsu",
- "version": "1.6.1",
+ "version": "1.7.0",
  "files": {
   ".claude-plugin/icon.png": "945de6037a7510d31afdba4abda88572e77d9ea0dfc146edb0db3bc059324522",
-  ".claude-plugin/plugin.json": "a1504d70cd9ac14238533cd710e66d6a9d4dda3872af0e990a28e2750128976e",
+  ".claude-plugin/plugin.json": "bad101c2675f917da4159630a43fac2c5c1b1be5d0397733a1c0bcc53cb1098e",
   "hooks/hooks.json": "93ca74f4035aa77b774eca5f90865df976b4e406e497ec1e826b51670655c9d2",
   "scripts/case_folder.py": "c6370dcf218e47db71018f002d730d992bbf692a29e1cbd437710ab27db01ddc",
   "scripts/dounyu_kakunin.py": "f9a1178a9cca113fe5356eeb04b4d230b9d9ed3ccce958532dd833fa5c4c6d06",
   "scripts/hyoujimei.py": "ed80b4e2a8347b05d7071e416c7a58cc10ebaaf535446fdcf9265350f96acd29",
+  "scripts/kaiwa_kiroku.py": "66f061702ab32e85ee6648901576c233267f7858e954208c7d968c6e22f92740",
   "scripts/kaizen.py": "0aafba118c15570170664415d999d3ec6f36f7b0295b1e4c748f8e367d0ed97b",
   "scripts/konkyo.py": "160d1295cc09bd9ac9a94b383661215251c63cdf78e21ba8629740010b433338",
   "scripts/kousin_run.py": "b3bbd3e05a4452056a2cc9b96e89a2c3cbcdc5b0e4184292a548e128908ea017",
   "scripts/license_check.py": "a835cbf36c7983cef9cc029c4c74a7a53346ee4c6cb9eb55f9c670f690814ab8",
-  "scripts/license_guard.py": "2581c38d4dd9f82b26fe8826ad916e92e1da10c5037defb6ace76b8d4d65739b",
+  "scripts/license_guard.py": "c46ebaf7fdc3081e783fe707050ae85ee13714be6f50f2151e01a527712114c6",
   "scripts/saishin_zumen.py": "19953fc4d8948ed18478e27b5c762f23db430c394562a989d3f3819297f63d90",
-  "scripts/session_start.py": "941400129a1c372dfb47a56640135f45cbb182bf70f8dfbd96d8df6c37dfce31",
+  "scripts/session_start.py": "d2de4de8550db59917b8080ebd80fede0a0d87fe420e4169443049c341ab188e",
   "skills/hiroi-zumen/SKILL.md": "483ff1305f1f3b4b1e33306ddf523e20ae0709a18c97b092d68c75e432254f91",
   "skills/hiroi-zumen/references/01_拾い図の作り方.md": "2fb7bc7d878f2adcc61e57c5f79fcdee9893f887566195a6ca59135aae8485d5",
   "skills/hiroi-zumen/references/02_拾い方の決まりと根拠.md": "d61ff77798f82a103ac161942c8969caf0464c7b553186d141201028e4ba879e",
@@ -48,7 +49,8 @@
   "skills/shoene-kihon/SKILL.md": "e48a98b37c0d1bce7290739a04033472f2ec7c938272fa3c4b51f0b4d0f2d7d5",
   "skills/shoene-kihon/references/段の順番と根拠資料.md": "8c66068da7295699691b78cd3ccf6de65c6d822c5bb3af0a3ab98dde3be63254",
   "skills/shoene-kihon/references/複合建築物の進め方.md": "c82fcc94c101c21f8aa6e98252e2adf2a1afa8b5c2ae30a843a020a0d47930d5",
-  "skills/shoene-setup/SKILL.md": "d0b4ba991e744a45391fab29c9accdff10b395db36ed1db049393489c7af91a1",
+  "skills/shoene-setup/SKILL.md": "789065432c3e5f635f0095034210c69c39d801547cc1ca8565fa59df52ecc82c",
+  "skills/shoene-setup/references/キーの申し込みの補助.md": "2431554b660b70231ace92f58ce5f184a7f8bf4efcb1c25f5a9a4dd8dd8d0dbd",
   "skills/shoene-setup/references/コマンドの案内.md": "2a66b3028c2579bd97683fdfe907732c1aace6e985de3a05f636da7b6b02d001",
   "skills/shoene-setup/references/必要な道具と入れ方.md": "905af7a9dfb27529cbd0f07b2f50758b4fc7bc6acbce1af2cf7f5bcd76792351",
   "skills/shoene-setup/scripts/make_roles.py": "a0b14a95f72a548dee52dcfe2f0b4e50ee65ab6f808c6a809e744ea6b78c3c37",
@@ -61,5 +63,5 @@
   "skills/uketsuke/SKILL.md": "863d27590cae18c286366651c7951e60a7cf3731846ea6e8fb30f307ffdf4999",
   "skills/webpro-sousa/SKILL.md": "5bf901fc4729453f253c47ed2a9343455d39c05ef8d1166124faffc9ec110c69"
  },
- "sig": "AiFoXK5i+aomQEWIm5xRz/LFTdQ5Q6QLpwy2YrfcZ0KrX+TZi2LkO0gHd/Y5GUaLfL3gCA8Eo8NlOntDpXZHCQ=="
+ "sig": "DH4zU7HTfHlEGLhTK0mK+HnK0S9sAAb7i+yGb0qI+Ut421TlQvWwrr8xo/YgbV59HMDQ9+tEHpiC1tO6AGVzBg=="
 }

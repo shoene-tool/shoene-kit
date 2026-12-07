@@ -14,10 +14,10 @@
   - 面積表の有効幅などを写さない。建具表 → 平面図・立面図の記号と寸法の順で取る。
 
 高さの出どころ:
-  - 入力表：「部位」に「壁」がある行（開口部は除く）で「高さ」の欄に値があれば、拾い図の欄に「高さ 2頁 H1」の形
+  - 入力表：「部位」に「壁」がある行（開口部は除く）で「高さ」の欄に値があれば、拾い図の欄に「2頁 3F高さ」の形
     （「高さ」＋頁＋名前）が要る。拾う値の一覧：1列目に「高さ」がある行は「拾い図の頁」に「N頁」が要る。
   - 高さの行があるときは拾い図の PDF も渡す（渡さないと止める）。その頁の元図面に「矩計」か「断面」の文字があり、
-    名前（H1 など）がその頁の注釈にあることを確かめる。無ければ止める（高さは矩計図・断面図から拾う）。
+    名前（3F高さ など）がその頁の注釈にあることを確かめる。H1・H3N・HP の名前は止める（01 の【必須】62）。無ければ止める（高さは矩計図・断面図から拾う）。
 
 天井高・階高と外壁の種類:
   - 拾う値の一覧（.md）の1列目に「天井高」「階高」「外壁の種類」がある行は、「拾い図の頁」に「N頁」、「名前」に名前が要る。
@@ -27,7 +27,7 @@
 
 入力表の決まり：
   - 各シートの見出しの行に「拾い図」を含む列（例「拾い図（頁・名前）」）を置く。
-  - 値のある行は、その列に「5頁 H1」のように拾い図の頁と名前を書く。拾い図から取らない値（仕様書の U 値・設備など）は
+  - 値のある行は、その列に「5頁 3F高さ」のように拾い図の頁と名前を書く。拾い図から取らない値（仕様書の U 値・設備など）は
     「資料：06_仕様書 3頁」のように「資料：」で始めて出どころを書く。空きは許さない。
   - 見出しの行より上（表題）と、全部空の行は見ない。1列目が「※」で始まる行は注記として見ない。
 """
@@ -92,7 +92,8 @@ def check_md(path):
     return bad
 
 
-HEIGHT_REF = re.compile(r"高さ\s*(\d+)\s*頁\s*([A-Za-z]+\d*)")
+HEIGHT_REF = re.compile(r"(?:高さ\s*)?(\d+)\s*頁\s*([^\s　、,]*高さ(?:[（(][^）)]*[）)])?|H\d+[A-Za-z]*|HP)")
+OLD_HEIGHT = re.compile(r"^(H\d+[A-Za-z]*|HP)$")   # 01 の【必須】62 で使わなくなった名前（H1・H3N・HP）
 SECTION_WORDS = ("矩計", "断面")
 
 
@@ -123,7 +124,9 @@ def heights_xlsx(path):
             ref = str(r[hj] or "") if hj < len(r) else ""
             m = HEIGHT_REF.search(ref)
             if not m:
-                bad.append((ws.title, i + 1, f"高さ {h} の出どころが無い（「高さ 2頁 H1」の形で拾い図の頁と名前を書く）：{buhi} {ref[:30]}"))
+                bad.append((ws.title, i + 1, f"高さ {h} の出どころが無い（「2頁 3F高さ」の形で拾い図の頁と名前を書く）：{buhi} {ref[:30]}"))
+            elif OLD_HEIGHT.match(m.group(2)):
+                bad.append((ws.title, i + 1, f"高さの名前「{m.group(2)}」は使わない。「3F高さ」の形にする（01 の【必須】62）：{buhi} {ref[:30]}"))
             else:
                 refs.append((int(m.group(1)), m.group(2), f"{ws.title} {i + 1}行"))
     return refs, bad
@@ -150,7 +153,11 @@ def heights_md(path):
         if not m:
             bad.append(("md", n, f"高さの行に拾い図の頁が無い：{cells[0]}"))
             continue
-        names = re.findall(r"(?<![A-Za-z])(H\d+)", cells[kn]) if kn is not None and kn < len(cells) and not cells[kn].startswith("無し") else []
+        cell = cells[kn] if kn is not None and kn < len(cells) and not cells[kn].startswith("無し") else ""
+        olds = re.findall(r"(?<![A-Za-z])(H\d+[A-Za-z]*|HP)(?![A-Za-z])", cell)
+        if olds:
+            bad.append(("md", n, f"高さの名前 {olds} は使わない。「3F高さ」の形にする（01 の【必須】62）：{cells[0]}"))
+        names = re.findall(r"[^\s　、,・]*高さ(?:[（(][^）)]*[）)])?", cell)
         refs.append((int(m.group(1)), None, f"md {n}行"))
         for nm in names:
             refs.append((int(m.group(1)), nm, f"md {n}行"))
@@ -228,7 +235,7 @@ def check_heights_pdf(refs, pdf):
             bad.append((where, f"高さの {pg}頁 の元図面に「矩計」「断面」の文字が無い（高さは矩計図・断面図から拾う）"))
         if name:
             notes = " ".join((a.info.get("content") or "") for a in page.annots()) + " " + text
-            if not re.search(r"(?<![A-Za-z])" + re.escape(name) + r"(?!\d)", notes):
+            if not re.search(r"(?<![A-Za-z0-9])" + re.escape(name) + r"(?!\d)", notes):
                 bad.append((where, f"{pg}頁 に {name} が無い（高さの名前と両矢印を拾い図に描く）"))
     return bad
 

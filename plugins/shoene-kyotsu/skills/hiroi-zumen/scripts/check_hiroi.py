@@ -9,6 +9,9 @@
   4. 注釈が図面枠（頁でいちばん大きい四角形の線）の内側にあるか
   5. 出す前の点検（hiroi_lib.require_widths と同じ）：3.3b の線の太さ・拾い表の頁・注釈の作者／コメント／ポップアップ・題名が四隅にあるか
   6. 下絵がグレースケールか（注釈を除いた頁に色が残っていないか）
+  7. 見た目の決まり（01 の【必須】59〜70。hiroi_lib.checkback_59_70）：高さの名前は「3F高さ」の形・高さの札は枠無し・
+     矢印と文字の箱を重ねない・熱橋の題名に見下げ／見上げ・温度差係数の頁は「温度差係数判定」・備考は1項目ずつ改行（NG）、
+     備考の項目が多い・壁の頁の開口部番号の札（注意）
 
 使い方:
   python -I check_hiroi.py <拾い図.pdf> <元図面の写し.pdf> --pages 5,15,6
@@ -90,7 +93,7 @@ def main():
                 bad.append(t[:20])
         n = pg.number + 1
         title = max(texts)[1] if texts and max(texts)[0] >= 12 else ""
-        ok = bool(title) and (title.startswith("拾い図") or "様式" in title or "共通" in title)
+        ok = bool(title) and (title.startswith("拾い図") or "様式" in title or "共通" in title or "温度差係数判定" in title)
         print(f"{'OK' if ok else 'NG'} 頁{n}：題名 {title!r}" if title else f"NG 頁{n}：題名（12pt 以上の文字）が見つからない")
         ng += 0 if ok else 1
         if "（集計表" in title or "A-repo" in title.replace("ー","-"):
@@ -110,6 +113,16 @@ def main():
                       ("下絵に色が残る頁", HL.color_pages(d))):
         print(f"{'NG' if got else 'OK'} {name}：{got[:8] if got else 'なし'}")
         ng += 1 if got else 0
+    cng, cwarn = HL.checkback_59_70(d)
+    for m in cng:
+        print("NG", m)
+    for m in cwarn:
+        print("注意", m)
+    print(f"{'NG' if cng else 'OK'} 見た目の決まり 59〜70（高さの名前・札の枠・矢印と文字の重なり・熱橋と温度差係数判定の題名・備考の改行）"
+          + (f"：注意 {len(cwarn)} 件" if cwarn else ""))
+    print("目で見る：方位の円弧（60）・台形の CAD 求積の別紙（64）・計算書に入れる数値の赤文字と矩形の対角線（65）・"
+          "垂直の熱橋の丸（66）・式と拾い図が同じ頁（69）")
+    ng += len(cng)
     print("結果:", "すべて OK" if ng == 0 else f"NG {ng} 件")
     sys.exit(1 if ng else 0)
 

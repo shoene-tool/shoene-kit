@@ -18,6 +18,7 @@ if _site.getusersitepackages() not in _sys.path:
     _sys.path.append(_site.getusersitepackages())  # 部品（pymupdf など）がユーザーの場所に入っていても、python -I で読めるように
 import math
 import os
+import re
 
 import pymupdf as fitz
 
@@ -39,8 +40,22 @@ LH = 1.3             # 行の高さ（文字の大きさの倍）
 AUTHOR = os.environ.get("HIROI_AUTHOR", "")
 
 
+HEIGHT_CODE = re.compile(r"^(H[0-9]+[A-Za-z]*|HP)(?=[\s　:：=0-9,]|$)")   # 使わない高さの名前（01 の【必須】62）
+OPENING_LABEL = re.compile(r"^(W|AW|SD|D|AD|WD|FIX|SW)[-‐]?[0-9]+[A-Za-z]?$")   # 開口部番号の札（68）
+RS, RE = "\x01", "\x02"   # 箱の中で赤にする文字の始めと終わり（01 の【必須】65：計算書に入力する数値は赤文字）
+
+
+def red(s):
+    """箱の中の一部を赤にする（text の文字に入れる。例 "＝" + red("11.45") + "㎡"）。"""
+    return RS + s + RE
+
+
+def plain(s):
+    return s.replace(RS, "").replace(RE, "")
+
+
 def tw(s, size, bold=False):
-    return FONT["B" if bold else "M"].text_length(s, fontsize=size)
+    return FONT["B" if bold else "M"].text_length(plain(s), fontsize=size)
 
 
 def wrap(s, size, width, bold=False):
@@ -167,6 +182,41 @@ class Pg:
         a.update()
         return a
 
+    def diagonal(self, rect, color, w=1.0):
+        """矩形の面積の範囲を対角線で示す（01 の【必須】65）。rect は表示の向きの (x0, y0, x1, y1)。"""
+        r = fitz.Rect(rect)
+        return self.poly([(r.x0, r.y0), (r.x1, r.y1)], color, w=w, subject="対角線")
+
+    def circle(self, cx, cy, rad, color, w=1.0):
+        """図面に垂直な方向の熱橋（柱など）を丸で示す（01 の【必須】66。矩形だと図面の線と重なるため）。"""
+        r = fitz.Rect(cx - rad, cy - rad, cx + rad, cy + rad)
+        a = self.p.add_circle_annot(r * self.D)
+        a.set_colors(stroke=color)
+        a.set_border(width=w)
+        a.set_info(title=AUTHOR, subject="楕円形")
+        a.update()
+        return a
+
+    def height(self, p1, p2, name, color, off=4.0):
+        """高さの両矢印と札（01 の【必須】62・63）：名前は「3F高さ 2,650」の形、札は枠無し・線と同じ色・矢印と同じ向き。
+        札は矢印に重ねず、すぐ横（off pt）に置く（61）。p1・p2 は表示の向きの点。"""
+        first = name.split()[0] if name.split() else ""
+        if HEIGHT_CODE.match(first) or "高さ" not in first:
+            raise ValueError(f"高さの名前は「3F高さ」の形にする（H1・H3N・HP などは使わない）：{name}")
+        self.arrow(p1, p2, color)
+        (x1, y1), (x2, y2) = p1, p2
+        ang = math.degrees(math.atan2(-(y2 - y1), x2 - x1))
+        if ang > 90:
+            ang -= 180
+        elif ang <= -90:
+            ang += 180
+        L = math.hypot(x2 - x1, y2 - y1) or 1.0
+        nx, ny = -(y2 - y1) / L, (x2 - x1) / L          # 矢印に垂直な向き
+        h = MINSIZE * LH + 2 * PAD
+        d = off + h / 2
+        cx, cy = (x1 + x2) / 2 + nx * d, (y1 + y2) / 2 + ny * d
+        return self.text_rot(cx, cy, name, color=color, ang=ang, border=False, bg=True, keep_color=True)
+
     def _ft(self, r, s, lines, size, color, bold, border, bg):
         """テキストボックス：ふち 0.5・黒字・白背景。外観は游ゴシックで作る。
         本文（Contents）は改行を意図したところだけにし、書式は DS（PDF-XChange と同じ形）にする。"""
@@ -178,8 +228,20 @@ class Pg:
         a.update()
         hexc = "#%02X%02X%02X" % tuple(int(v * 255) for v in color)
         k = "B" if bold else "M"
-        doc.xref_set_key(a.xref, "Contents", fitz.get_pdf_str(s.replace("\n", "\r")))
+        doc.xref_set_key(a.xref, "Contents", fitz.get_pdf_str(plain(s).replace("\n", "\r")))
         doc.xref_set_key(a.xref, "DS", fitz.get_pdf_str(f"font-family:{DS_NAME[k]};font-size:{size:g}pt;color:{hexc};"))
+        if RS in s:
+            # 一部を赤にした箱：PDF-XChange で開き直しても色が残るように RC（リッチテキスト）も書く
+            def esc(t):
+                return t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            paras = []
+            for para in s.split("\n"):
+                h_ = esc(para).replace(RS, '<span style="color:#FF0000">').replace(RE, "</span>")
+                paras.append("<p>" + (h_ or " ") + "</p>")
+            rc = ('<?xml version="1.0"?><body xmlns="http://www.w3.org/1999/xhtml" '
+                  'xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/" xfa:APIVersion="Acrobat:11.0.0" xfa:spec="2.0.2" '
+                  f'style="font-family:{DS_NAME[k]};font-size:{size:g}pt;color:{hexc}">' + "".join(paras) + "</body>")
+            doc.xref_set_key(a.xref, "RC", fitz.get_pdf_str(rc))
         doc.xref_set_key(a.xref, "Subj", fitz.get_pdf_str("テキストボックス"))
         # 外観（AP）を游ゴシックで描き直す
         tp = _tmp_page(doc)
@@ -192,9 +254,21 @@ class Pg:
             sh.draw_rect(fitz.Rect(0, 0, w, h))
             sh.finish(color=(BLK if border else None), fill=(WHITE if bg else None), width=0.5)
         y = PAD + size * 0.95
+        is_red = False
+        fn_ = "YuGB" if bold else "YuGM"
         for ln in lines:
-            if ln:
-                sh.insert_text((PAD, y), ln, fontname=("YuGB" if bold else "YuGM"), fontsize=size, color=color)
+            if ln and RS not in ln and RE not in ln and not is_red:
+                sh.insert_text((PAD, y), ln, fontname=fn_, fontsize=size, color=color)
+            elif ln:
+                x_ = PAD
+                for part in re.split("(\x01|\x02)", ln):
+                    if part == RS:
+                        is_red = True
+                    elif part == RE:
+                        is_red = False
+                    elif part:
+                        sh.insert_text((x_, y), part, fontname=fn_, fontsize=size, color=(RED if is_red else color))
+                        x_ += tw(part, size, bold)
             y += size * LH
         sh.commit()
         cont = tp.read_contents()
@@ -589,6 +663,76 @@ def title_missing(path_or_doc, min_size=14, band_x=300, band_y=170):
         if not any((r.x1 >= W - bx or r.x0 <= bx) and (r.y0 <= by or r.y1 >= H - by) for r in rects):
             bad.append(i + 1)
     return bad
+
+
+def _seg_hits_rect(p, q, R):
+    """線分 p-q が四角 R に入るか（端と途中の点で見る。細かい線の触れは数えない）"""
+    for k in range(21):
+        x = p.x + (q.x - p.x) * k / 20.0
+        y = p.y + (q.y - p.y) * k / 20.0
+        if R.x0 + 0.5 < x < R.x1 - 0.5 and R.y0 + 0.5 < y < R.y1 - 0.5:
+            return True
+    return False
+
+
+def checkback_59_70(path_or_doc):
+    """見た目の決まり（01 の【必須】59〜70）のうち道具で見られるものを見る。返り値 (ng, warn)：[文字列]。
+    NG：高さの名前が H3・H3N・HP の形（62）／高さの札に枠（63）／矢印が文字の箱に重なる（61）／
+        熱橋の頁の題名に「見下げ」「見上げ」が無い（67）／温度差係数の頁の題名が「温度差係数判定」でない（70）／
+        備考の1行に「・」の項目が2つ以上（59）
+    注意：備考の項目が4つ以上（59：作図で示す）／壁の頁の開口部番号の札 W1・AW2 など（68）
+    方位の円弧（60）・台形の CAD 求積（64）・赤文字と対角線（65）・垂直の熱橋の丸（66）・式と図が同じ頁（69）は目で見る。"""
+    doc = fitz.open(path_or_doc) if isinstance(path_or_doc, str) else path_or_doc
+    ng, warn = [], []
+    for i, page in enumerate(doc):
+        fts, lines, tit = [], [], []
+        for a in page.annots():
+            kind = a.type[1]
+            if kind == "FreeText":
+                c = (a.info.get("content") or "").replace(chr(13), chr(10)).strip()
+                if _ft_size(doc, a) >= 14:
+                    tit.append(c.replace(chr(10), " "))
+                    continue
+                fts.append((a, c))
+            elif kind in ("Line", "PolyLine"):
+                le = a.line_ends or (0, 0)
+                if any(le):
+                    lines.append(a)
+        title = " ".join(tit)
+        n = i + 1
+        for a, c in fts:
+            first = c.split(chr(10))[0].strip()
+            head = first.split()[0] if first.split() else ""
+            bw = (a.border or {}).get("width") or 0
+            if HEIGHT_CODE.match(first):
+                ng.append(f"頁{n} 高さの名前「{first[:16]}」→「3F高さ」の形に（62。H3N・HP なども意図が伝わらない）")
+            if (HEIGHT_CODE.match(first) or ("高さ" in head and len(c) <= 24 and chr(10) not in c)) and bw > 0:
+                ng.append(f"頁{n} 高さの札「{first[:16]}」に枠がある（63。枠無し・矢印と同じ向き）")
+            if "壁" in title and "開口" not in title and OPENING_LABEL.match(first):
+                warn.append(f"頁{n} 壁の頁に開口部番号の札「{first}」（68。開口部番号の拾いはしない）")
+            if first.startswith("備考"):
+                items = 0
+                for ln in c.split(chr(10))[1:]:
+                    s = ln.strip()
+                    if s.startswith("・"):
+                        items += 1
+                        if re.search(r"[。\s　]・\S", s[1:]):   # 「。・」「 ・」＝次の項目が同じ行（「A・B」の並びは数えない）
+                            ng.append(f"頁{n} 備考の1行に項目が2つ以上「{s[:20]}」（59。項目ごとに改行）")
+                if items >= 4:
+                    warn.append(f"頁{n} 備考の項目が {items} 個（59。作図で示せるものは作図に。備考はできるだけ使わない）")
+        for la in lines:
+            pts = [fitz.Point(p) for p in (la.vertices or [])]
+            if len(pts) < 2:
+                continue
+            for a, c in fts:
+                if any(_seg_hits_rect(pts[k], pts[k + 1], a.rect) for k in range(len(pts) - 1)):
+                    ng.append(f"頁{n} 矢印が文字の箱「{c.split(chr(10))[0][:14]}」に重なる（61。重ねず、すぐ近くに）")
+                    break
+        if "熱橋" in title and "見下げ" not in title and "見上げ" not in title:
+            ng.append(f"頁{n} 熱橋の頁の題名に「見下げ図」か「見上げ図」が無い（67）：{title[:30]}")
+        if "温度差係数" in title and "温度差係数判定" not in title:
+            ng.append(f"頁{n} 温度差係数の頁の題名は「温度差係数判定」（70）：{title[:30]}")
+    return list(dict.fromkeys(ng)), list(dict.fromkeys(warn))
 
 
 def require_titles(path_or_doc):

@@ -100,6 +100,22 @@ PS_CONVERT = (
 )
 
 
+PS_CONVERT_XLS = (
+    "& { param($s, $o) $x = New-Object -ComObject Excel.Application; $x.Visible = $false; $x.DisplayAlerts = $false; "
+    "$x.AutomationSecurity = 3; try { $b = $x.Workbooks.Open($s, 0, $true); $b.SaveAs($o, 51); $b.Close($false) } "
+    "finally { $x.Quit() } }"
+)
+
+
+def to_xlsx(src, dst):
+    """古い .xls を Excel で .xlsx に写す（マクロは動かさない）。"""
+    r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", PS_CONVERT_XLS, src, dst],
+                       capture_output=True, timeout=180)
+    if r.returncode != 0 or not os.path.exists(dst):
+        err = r.stderr.decode("cp932", "replace")[-300:]
+        raise RuntimeError("Excel で .xlsx に写せなかった（Excel が入っているか確かめる）：" + err)
+
+
 def to_docx(src, dst):
     r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", PS_CONVERT, src, dst],
                        capture_output=True, timeout=180)
@@ -159,6 +175,8 @@ def save(work, item, data, ext, sub, want, page):
             f.write(data)
     elif ext == ".doc" and want_ext == ".docx":
         to_docx(orig, dst)
+    elif ext == ".xls" and want_ext == ".xlsx":
+        to_xlsx(orig, dst)
     else:
         sys.exit(f"{ext} を {want_ext} に写す方法がまだ無い（台帳の「書き込み用の名前」を確かめる）。")
     fp = item.get("指紋") or ""
@@ -239,6 +257,8 @@ def main():
             f.write(data)
     elif ext == ".doc" and want_ext == ".docx":
         to_docx(orig, dst)
+    elif ext == ".xls" and want_ext == ".xlsx":
+        to_xlsx(orig, dst)
     else:
         sys.exit(f"{ext} を {want_ext} に写す方法がまだ無い（台帳の「書き込み用の名前」を確かめる）。")
     same = sha == item.get("指紋")

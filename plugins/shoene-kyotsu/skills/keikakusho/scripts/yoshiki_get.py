@@ -109,7 +109,8 @@ def to_docx(src, dst):
 
 
 def _norm(s):
-    s = str(s).translate(str.maketrans("０１２３４５６７８９（）", "0123456789()"))
+    import unicodedata
+    s = unicodedata.normalize("NFKC", str(s)).upper()
     return re.sub(r"\s|\(株\)|株式会社|一般財団法人|一般社団法人|公益財団法人", "", s)
 
 

@@ -5,6 +5,7 @@
   作業フォルダの .claude/agents/ に役割ファイルを作る（前に作った省エネの役割ファイルは作り直す）。
   担当者のフォルダ 担当/<名前>/.data/（記憶。隠しフォルダ）・担当/<名前>/案件/ も無ければ作る。
   前の形の 担当/<名前>/記憶/ があれば .data/ に移す。作業フォルダの .claude・.obsidian と各 .data を隠しフォルダにする。
+  担当/<名前>/.data/会話の始め.md に、役割ごとの会話（セッション）を始めるときの最初の文を書く。
   人数がライセンスの契約人数を超えるときは、何も作らずに止まる。
 """
 import os
@@ -89,6 +90,30 @@ def read_people(work):
     return people
 
 
+START = """# {name}さんの役割ごとの会話の始め方
+
+Claude デスクトップアプリで役割ごとに会話（セッション）を分けると、それぞれの会話を開いて、役割どうしがどんなやり取りをしているかを見られます。
+初回設定の「役割ごとの会話を作る」で Claude が作ります。自分で作るときは、新しい会話を開いて、下の枠の文をそのまま最初に送ります。
+作った会話は `会話.md`（このフォルダ）に控えます。
+
+## 省エネ作業役（{name}用）
+```
+{sagyo}
+```
+
+## 省エネ相談役（{name}用）
+```
+{soudan}
+```
+"""
+
+OPENING = ("あなたは「{title}（{name}用）」の会話です。最初に作業フォルダの `.claude/agents/shoene-{kind}-{id}.md` を読み、"
+           "書いてあるとおりに {title}（{name}用）として動いてください（`shoene-kihon` スキルも読む）。"
+           "頼みごとは、この会話に直接書かれるか、受付やほかの役割の会話から届きます。"
+           "ほかの役割（{other}（{name}用）・メール作成役）に頼むときは、`担当/{name}/.data/会話.md` にある相手の会話に送ってください。"
+           "送ったことと返ってきたことの要点は、この会話にも短く書いてください（{name}さんがこの会話を開けば、やり取りが分かるように）。")
+
+
 def move_memory(work, name):
     """前の形の 担当/<名前>/記憶/ を .data/ に移す。同じ名前のファイルが両方にあるときは移さずに残す。"""
     old = os.path.join(work, "担当", name, "記憶")
@@ -156,6 +181,11 @@ def main():
         if not os.path.exists(mem):
             open(mem, "w", encoding="utf-8", newline="\n").write(
                 f"# {name}さんの記憶\n\n{name}さん用の役割が覚えておくこと（事実と決まったことだけ）。\n")
+        op = {k: OPENING.format(title=t, name=name, kind=k, id=pid,
+                                other=ROLE["soudan" if k == "sagyo" else "sagyo"][0])
+              for k, (t, _w) in ROLE.items()}
+        open(os.path.join(data, "会話の始め.md"), "w", encoding="utf-8", newline="\n").write(
+            START.format(name=name, sagyo=op["sagyo"], soudan=op["soudan"]))
         hidden.append(data)
     open(os.path.join(adir, "shoene-mail.md"), "w", encoding="utf-8", newline="\n").write(MAIL)
     hide(hidden)
@@ -164,6 +194,7 @@ def main():
         print(f"  省エネ作業役（{name}用）= shoene-sagyo-{pid}／省エネ相談役（{name}用）= shoene-soudan-{pid}")
     for n in notes:
         print(n)
+    print("役割ごとの会話の最初の文：担当/<名前>/.data/会話の始め.md（shoene-setup の E で会話を作る）")
     print("Claude Code を開き直すと役割が使えるようになる。")
 
 

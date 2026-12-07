@@ -1,9 +1,9 @@
 {
  "plugin": "shoene-kyotsu",
- "version": "1.5.0",
+ "version": "1.6.0",
  "files": {
   ".claude-plugin/icon.png": "945de6037a7510d31afdba4abda88572e77d9ea0dfc146edb0db3bc059324522",
-  ".claude-plugin/plugin.json": "810a91c390a71841b6288bff465b45d8f5ef99aa5c36f443af418e3c00fe9c0e",
+  ".claude-plugin/plugin.json": "65a52e81e9b53cf6ba342fcdad74b02ce4807e89c84644ee39881f5f5851aacf",
   "hooks/hooks.json": "93ca74f4035aa77b774eca5f90865df976b4e406e497ec1e826b51670655c9d2",
   "scripts/case_folder.py": "c6370dcf218e47db71018f002d730d992bbf692a29e1cbd437710ab27db01ddc",
   "scripts/dounyu_kakunin.py": "f9a1178a9cca113fe5356eeb04b4d230b9d9ed3ccce958532dd833fa5c4c6d06",
@@ -45,21 +45,21 @@
   "skills/keikakusho/計画書入力_例.yaml": "a2f8ea1909101e6d82da4f1e986ce0cdfee3125265e9ef6852d0dbb14db47863",
   "skills/kousin/SKILL.md": "7b993037e0eb969eb37977f3dde2ada6a49322fa2c0205fbb1fa77233c9af06a",
   "skills/mail-sakusei/SKILL.md": "27f95dc8b53022e7d0a80ab0a22f4cc4f1bf421203dda9a3198f365b2ea9eb00",
-  "skills/shoene-kihon/SKILL.md": "2dd9d5d7481a180e036d23e650b31750e77d7418d8adf974d3d0d1e35c6bcb81",
+  "skills/shoene-kihon/SKILL.md": "e48a98b37c0d1bce7290739a04033472f2ec7c938272fa3c4b51f0b4d0f2d7d5",
   "skills/shoene-kihon/references/段の順番と根拠資料.md": "8c66068da7295699691b78cd3ccf6de65c6d822c5bb3af0a3ab98dde3be63254",
   "skills/shoene-kihon/references/複合建築物の進め方.md": "c82fcc94c101c21f8aa6e98252e2adf2a1afa8b5c2ae30a843a020a0d47930d5",
-  "skills/shoene-setup/SKILL.md": "3bcb23c8748164a4b4f3774e53f7d152bde1aed85583ada8997b97774cabd605",
+  "skills/shoene-setup/SKILL.md": "51edc6f1121ea5754c076dc03e3b04826b80b9f0669dff4f8387f4c1ca47500d",
   "skills/shoene-setup/references/コマンドの案内.md": "2a66b3028c2579bd97683fdfe907732c1aace6e985de3a05f636da7b6b02d001",
   "skills/shoene-setup/references/必要な道具と入れ方.md": "905af7a9dfb27529cbd0f07b2f50758b4fc7bc6acbce1af2cf7f5bcd76792351",
-  "skills/shoene-setup/scripts/make_roles.py": "c549c6648f5cd650d1122def15c86da33fab3c8b1d60ee0b452d9779fb137886",
-  "skills/shoene-setup/templates/CLAUDE.md": "f4dc9623f93b6c6bdf2d73bfb332b79dc5be7bb47064e512dc806dd84985c6ed",
+  "skills/shoene-setup/scripts/make_roles.py": "a0b14a95f72a548dee52dcfe2f0b4e50ee65ab6f808c6a809e744ea6b78c3c37",
+  "skills/shoene-setup/templates/CLAUDE.md": "043652d5fe67ffdbadc1d1b54d93a2378b63f59419a570f4d63ed026c85205d6",
   "skills/shoene-setup/templates/WEBプロ操作メモ.md": "33451f760c4091a8efc3594f8542ef305db2866a6ac01bb7fec197ecaed27297",
   "skills/shoene-setup/templates/使用量記録.md": "9a8407b4169d47d63e7ecee98c8b33d97f5e1c88a06e30fc37e799d1d47f7fee",
   "skills/shoene-setup/templates/学びメモ.md": "d6d5bd48e233f08a9ef0b2a691db4a5962142351d36a93c70105dc6bbee8c3b6",
   "skills/shoene-setup/templates/環境設定.md": "908f6be37eb175444f012c3a4481f6933c6001071294bee7bac592a93574ef8c",
   "skills/shoene-setup/templates/社員一覧.md": "e5a0c76dd3348718e0e4a3fe29522dda413b918d07a7c51fff312e24af0ab70d",
-  "skills/uketsuke/SKILL.md": "fbef6f39ea829f56d8cca5c8143af724ed18ce5949255e189221ab3543a859a5",
+  "skills/uketsuke/SKILL.md": "863d27590cae18c286366651c7951e60a7cf3731846ea6e8fb30f307ffdf4999",
   "skills/webpro-sousa/SKILL.md": "5bf901fc4729453f253c47ed2a9343455d39c05ef8d1166124faffc9ec110c69"
  },
- "sig": "gyKfyP/1gh9S6GUdNFj91p7617NGWYM8EBEfkcQL1ItO0xdrEv/OTkXXpNn+9VtkHEyuczC2Qux1cmPUMkHGDw=="
+ "sig": "VqNn+C1UIlNx0X2QtizgnzunFhZcyAYmOXNcfBEj1TzM4/MG4KTLw41vKxoiyAtztgaeoczIq+e5Cnp1iAE+Dg=="
 }

@@ -2,6 +2,7 @@
 """新しい PC で、拾い図の作業に要るものがそろっているかを確かめる。
 
 使い方:  python -I check_env.py <作業フォルダの 省エネ設定/環境設定.md>
+        python -I check_env.py --cad   このパソコンに入っている CAD を Windows の登録から探して見せる（初回設定で候補に出す）
 環境設定.md に書いた PDF-XChange Editor の場所も確かめる（書いてあれば）。DXF を開ける CAD は人が使うものなので、名前が書いてあるかだけ見る。
 """
 import site as _site  # noqa: E402
@@ -11,6 +12,52 @@ if _site.getusersitepackages() not in _sys.path:
 import os
 import re
 import sys
+
+CAD_NAMES = re.compile(r"Jw_?cad|DRA-?CAD|AutoCAD|DWG TrueView|IJCAD|BricsCAD|\bARES\b|DraftSight|GstarCAD|ZWCAD|LibreCAD|QCAD|"
+                       r"Vectorworks|ARCHICAD|Archicad|Rebro|CADWe'?ll|Tfas|DWG ?Viewer|DXF ?Viewer|eDrawings|FreeCAD|AR-?CAD", re.IGNORECASE)
+
+
+def find_cads():
+    """Windows の「入っているアプリの一覧」（アンインストールの登録）から、DXF を開けそうな CAD を探す。[(名前, 場所)]"""
+    if os.name != "nt":
+        return []
+    import winreg
+    out, seen = [], set()
+    keys = [(winreg.HKEY_LOCAL_MACHINE, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall"),
+            (winreg.HKEY_LOCAL_MACHINE, "SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall"),
+            (winreg.HKEY_CURRENT_USER, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall")]
+    for root, path in keys:
+        try:
+            base = winreg.OpenKey(root, path)
+        except OSError:
+            continue
+        with base:
+            for i in range(winreg.QueryInfoKey(base)[0]):
+                try:
+                    with winreg.OpenKey(base, winreg.EnumKey(base, i)) as k:
+                        name = str(winreg.QueryValueEx(k, "DisplayName")[0]).strip()
+                        try:
+                            loc = str(winreg.QueryValueEx(k, "InstallLocation")[0]).strip()
+                        except OSError:
+                            loc = ""
+                except OSError:
+                    continue
+                if name and CAD_NAMES.search(name) and name not in seen:
+                    seen.add(name)
+                    out.append((name, loc))
+    return sorted(out)
+
+
+if "--cad" in sys.argv:
+    cads = find_cads()
+    if cads:
+        print("このパソコンに入っている CAD（DXF を開けそうなもの）：")
+        for n, loc in cads:
+            print(f"  - {n}" + (f"（{loc}）" if loc else ""))
+        print("利用者に、ふだん DXF を開くのに使うものを選択肢で選んでもらい、環境設定.md の「DXF を開ける CAD」の欄にその名前を書く。")
+    else:
+        print("入っている CAD が見つからない。利用者に、ふだん使っている CAD があるか聞く（無ければ references/必要な道具と入れ方.md の 7〜9 で入れ方を案内する）。")
+    sys.exit(0)
 
 ok_all = True
 
@@ -83,7 +130,13 @@ cfg = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.getcwd(), "省エネ
 if os.path.exists(cfg):
     txt = open(cfg, encoding="utf-8").read()
     m = re.search(r"DXF を開ける CAD[^\n|]*\|\s*`([^`]+)`", txt)
-    show(bool(m) and "ここに" not in m.group(1), "DXF を開ける CAD（人が確かめる用）：" + (m.group(1) if m else "環境設定.md に無い"))
+    cad_ok = bool(m) and "ここに" not in m.group(1) and m.group(1).strip() not in ("無し", "なし", "")
+    if not cad_ok:
+        found = find_cads()
+        hint = ("。このパソコンで見つかった CAD：" + "・".join(n for n, _ in found) + "（ふだん使うものを環境設定.md に書く）") if found else ""
+        show(False, "DXF を開ける CAD（人が確かめる用）：" + (m.group(1) if m else "環境設定.md に無い") + hint)
+    else:
+        show(True, "DXF を開ける CAD（人が確かめる用）：" + m.group(1))
     for key in ("Python", "PDF-XChange Editor"):
         m = re.search(re.escape(key) + r"[^\n|]*\|\s*`([^`]+)`", txt)
         if m and key == "PDF-XChange Editor" and "ストア" in m.group(1):

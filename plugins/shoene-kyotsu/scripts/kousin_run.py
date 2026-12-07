@@ -5,10 +5,14 @@
   python -I kousin_run.py              配布所の最新を読み、入っている省エネのプラグインを新しい版にする
   python -I kousin_run.py --入れ直し   入っている省エネのプラグインを消して入れ直す（改ざん検知で止まったとき）
   python -I kousin_run.py --見るだけ   使う claude コマンドの場所と、入っているプラグインを見せるだけ
+  python -I kousin_run.py --取り外し "<作業フォルダ>"         取り外すときに消すもの・残すものの一覧
+  python -I kousin_run.py --取り外し "<作業フォルダ>" --実行  ツールが作った設定・記録をごみ箱へ移し、プラグインを外す
+                                                              （案件フォルダ＝成果物とお客様の資料は残す）
 
 利用者が起動時の【更新のお知らせ】のボタン「更新する」を押したときに、Claude が実行する。
 ライセンスや改ざん検知で止まっている間も、ガードはこの 1 行だけは通す（このファイルが配布元の版のままのときだけ）。
-変えるのは Claude Code のプラグインだけ。作業フォルダ（設定・社員一覧・記憶・案件）には触らない。
+更新・入れ直しで変えるのは Claude Code のプラグインだけ。作業フォルダ（設定・社員一覧・記憶・案件）には触らない。
+取り外しは、ツールが作った設定・記録だけをごみ箱へ移す（案件フォルダは触らない）。
 """
 import glob
 import json
@@ -73,7 +77,90 @@ def run(exe, args):
     return r.returncode, last
 
 
+CLAUDE_MD_HEAD = "# 省エネ業務の作業フォルダ"
+
+
+def removal_plan(work):
+    """取り外すときに消す（ごみ箱へ移す）もの：ツールが作った設定・記録・役割・記憶。
+    残すもの：案件フォルダ（成果物）・お客様の資料・ツールが作っていないファイル。"""
+    home = os.path.expanduser("~")
+    cfg = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(home, ".claude")
+    go, keep = [], []
+    if work and os.path.isdir(os.path.join(work, "省エネ設定")):
+        go.append(os.path.join(work, "省エネ設定"))  # 設定・社員一覧・ライセンスキー・改善メモ
+        md = os.path.join(work, "CLAUDE.md")
+        try:
+            if open(md, encoding="utf-8").readline().strip() == CLAUDE_MD_HEAD:
+                go.append(md)
+        except OSError:
+            pass
+        go += sorted(glob.glob(os.path.join(work, ".claude", "agents", "shoene-*.md")))
+        tanto = os.path.join(work, "担当")
+        for name in (sorted(os.listdir(tanto)) if os.path.isdir(tanto) else []):
+            d = os.path.join(tanto, name, ".data")
+            if os.path.isdir(d):
+                go.append(d)  # 役割の記憶・会話の控え
+            if os.path.isdir(os.path.join(tanto, name, "案件")):
+                keep.append(os.path.join(tanto, name, "案件"))
+    for d in (os.path.join(home, ".claude", "shoene-kit"), os.path.join(cfg, "shoene-kit")):
+        if os.path.isdir(d) and d not in go:
+            go.append(d)  # 導入確認・表示名・役割の会話の記録
+    go += sorted(glob.glob(os.path.join(home, ".claude", "agents", "shoene-*.md")))
+    return go, keep
+
+
+def to_recycle(path):
+    """ごみ箱へ移す（あとで戻せる）。ごみ箱が使えない場所（ネットワークなど）は消さずに NG を返す。"""
+    kind = "DeleteDirectory" if os.path.isdir(path) else "DeleteFile"
+    ps = ("Add-Type -AssemblyName Microsoft.VisualBasic; "
+          f"[Microsoft.VisualBasic.FileIO.FileSystem]::{kind}($env:SHOENE_TARGET, 'OnlyErrorDialogs', 'SendToRecycleBin')")
+    r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, timeout=120,
+                       env=dict(os.environ, SHOENE_TARGET=path))
+    return r.returncode == 0 and not os.path.exists(path)
+
+
+def remove_all(argv):
+    """取り外し：--取り外し "<作業フォルダ>" で一覧だけ、最後に --実行 を付けると、ごみ箱へ移してプラグインを外す。"""
+    rest = [a for a in argv if a not in ("--取り外し", "--実行")]
+    work = rest[0] if rest else ""
+    go, keep = removal_plan(work)
+    if "--実行" not in argv:
+        say("【取り外しの一覧】次をごみ箱へ移し（あとで戻せます）、省エネのプラグインと配布所の登録を外す：")
+        for p in go:
+            say("  消す：" + p)
+        for p in keep:
+            say("  残す：" + p + "（案件フォルダ＝成果物）")
+        say("  残す：作業フォルダのほかのファイル（お客様の資料）・Python の部品（ほかのソフトでも使うため）")
+        say("この一覧を利用者に見せ、選択肢のポップアップで「取り外す／やめる」と聞く。「取り外す」なら、同じ 1 行の最後に --実行 を付けて実行する。")
+        return 0
+    ng = []
+    for p in go:
+        ok = to_recycle(p)
+        say(("OK" if ok else "NG") + " ごみ箱へ：" + p)
+        if not ok:
+            ng.append(p)
+    exe = find_claude()
+    if not exe:
+        say("【外せない】claude コマンドが見つからない。設定画面のプラグインの一覧から外すか、配布元に問い合わせるよう伝える。")
+        return 1
+    for n in [p for p in reversed(PLUGINS) if p in installed()]:
+        code, last = run(exe, ["plugin", "uninstall", f"{n}@{MARKET}"])
+        say(("OK" if code == 0 else "NG") + f" 外す {n}：{last}")
+        if code != 0:
+            ng.append(n)
+    code, last = run(exe, ["plugin", "marketplace", "remove", MARKET])
+    say(("OK" if code == 0 else "NG") + f" 配布所の登録を消す：{last}")
+    if ng:
+        say("【取り外せなかったもの】" + "・".join(ng) + "。そのまま残っている（消してはいない）。出た文を利用者に伝える。")
+        return 1
+    say("【取り外しが終わった】Claude のアプリを閉じて開き直すと、ツールは出てこなくなります。案件フォルダ（成果物）とお客様の資料はそのままです。"
+        "消したものは、ごみ箱から戻せます。古いプラグインの写しは Claude Code があとで自動で片付けます。")
+    return 0
+
+
 def main():
+    if "--取り外し" in sys.argv:
+        sys.exit(remove_all(sys.argv[1:]))
     mode = "update"
     if "--入れ直し" in sys.argv:
         mode = "reinstall"

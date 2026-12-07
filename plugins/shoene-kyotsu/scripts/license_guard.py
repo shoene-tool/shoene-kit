@@ -95,11 +95,27 @@ def allowed_key_apply(tool, inp, page=None):
     return name != "preview_start"  # preview_start は url つきだけ
 
 
-KOUSIN = re.compile(r'(python|py)(\.exe)?\s+(-I\s+)?("([^"]+)"|\'([^\']+)\'|(\S+))(\s+--(入れ直し|見るだけ))?\s*')
+UNINSTALL = re.compile(r'(&\s*)?("[^"<>|;&`$\n]*claude(\.exe)?"|\'[^\'<>|;&`$\n]*claude(\.exe)?\'|[^\s"\'<>|;&`$]*claude(\.exe)?)\s+plugin\s+'
+                       r'(uninstall\s+shoene-(kyotsu|jutaku|hijutaku)@shoene-kit(\s+--scope\s+(user|project|local))?|marketplace\s+remove\s+shoene-kit|list)\s*',
+                       re.IGNORECASE)
+
+
+def allowed_uninstall(tool, inp):
+    """取り外し（アンインストール）の 1 行なら、止まっている間も許す。
+    claude plugin uninstall shoene-…@shoene-kit・claude plugin marketplace remove shoene-kit・claude plugin list だけ（つなげたコマンドは許さない）。"""
+    if tool not in ("Bash", "PowerShell"):
+        return False
+    cmd = str(inp.get("command", "")).strip()
+    if re.search(r"[;|`<>\n]|&&", cmd):
+        return False
+    return bool(UNINSTALL.fullmatch(cmd))
+
+
+KOUSIN = re.compile(r'(python|py)(\.exe)?\s+(-I\s+)?("([^"]+)"|\'([^\']+)\'|(\S+))(\s+--(入れ直し|見るだけ)|\s+--取り外し(\s+("[^"]*"|\'[^\']*\'|[^\s"\']+))?(\s+--実行)?)?\s*')
 
 
 def allowed_update(tool, inp):
-    """更新・入れ直し（kousin_run.py）の 1 行なら、止まっている間も許す。
+    """更新・入れ直し・取り外し（kousin_run.py）の 1 行なら、止まっている間も許す。
     このガードと同じプラグインの kousin_run.py を指していて、そのファイルが配布元の版のままのときだけ。"""
     if tool not in ("Bash", "PowerShell"):
         return False
@@ -327,6 +343,8 @@ def main():
         sys.exit(2)
     if allowed_update(tool, ev.get("tool_input") or {}):
         sys.exit(0)  # 更新・入れ直しは、ライセンス・改ざん検知・導入確認で止まっている間もできる
+    if allowed_uninstall(tool, ev.get("tool_input") or {}):
+        sys.exit(0)  # 取り外し（アンインストール）も、止まっている間もできる
     lic, why = license_check.read_license(work)
     people = license_check.count_roles(work)
     tamper = license_check.verify_all()

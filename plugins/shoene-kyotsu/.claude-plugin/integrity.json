@@ -1,9 +1,9 @@
 {
  "plugin": "shoene-kyotsu",
- "version": "1.7.0",
+ "version": "1.7.1",
  "files": {
   ".claude-plugin/icon.png": "945de6037a7510d31afdba4abda88572e77d9ea0dfc146edb0db3bc059324522",
-  ".claude-plugin/plugin.json": "bad101c2675f917da4159630a43fac2c5c1b1be5d0397733a1c0bcc53cb1098e",
+  ".claude-plugin/plugin.json": "258dca99f425697304309b48f7a351b6a8ff622f4d92b71e39e7a41a60d6c331",
   "hooks/hooks.json": "93ca74f4035aa77b774eca5f90865df976b4e406e497ec1e826b51670655c9d2",
   "scripts/case_folder.py": "c6370dcf218e47db71018f002d730d992bbf692a29e1cbd437710ab27db01ddc",
   "scripts/dounyu_kakunin.py": "f9a1178a9cca113fe5356eeb04b4d230b9d9ed3ccce958532dd833fa5c4c6d06",
@@ -11,9 +11,9 @@
   "scripts/kaiwa_kiroku.py": "66f061702ab32e85ee6648901576c233267f7858e954208c7d968c6e22f92740",
   "scripts/kaizen.py": "0aafba118c15570170664415d999d3ec6f36f7b0295b1e4c748f8e367d0ed97b",
   "scripts/konkyo.py": "160d1295cc09bd9ac9a94b383661215251c63cdf78e21ba8629740010b433338",
-  "scripts/kousin_run.py": "b3bbd3e05a4452056a2cc9b96e89a2c3cbcdc5b0e4184292a548e128908ea017",
+  "scripts/kousin_run.py": "51e041e37e12a4cb8a27245156d149c0b9826872bbdb55bb2de2799fa74f4001",
   "scripts/license_check.py": "a835cbf36c7983cef9cc029c4c74a7a53346ee4c6cb9eb55f9c670f690814ab8",
-  "scripts/license_guard.py": "c46ebaf7fdc3081e783fe707050ae85ee13714be6f50f2151e01a527712114c6",
+  "scripts/license_guard.py": "ed67a60679a94ad39612c13e3abe6996d8d587fa749caab3160211adac73ad1b",
   "scripts/saishin_zumen.py": "19953fc4d8948ed18478e27b5c762f23db430c394562a989d3f3819297f63d90",
   "scripts/session_start.py": "d2de4de8550db59917b8080ebd80fede0a0d87fe420e4169443049c341ab188e",
   "skills/hiroi-zumen/SKILL.md": "483ff1305f1f3b4b1e33306ddf523e20ae0709a18c97b092d68c75e432254f91",
@@ -44,12 +44,12 @@
   "skills/keikakusho/事務所情報_例.yaml": "78f773a4b4bcfda15fcee99cf8c4f8431258d5797748e23434f9c37670876537",
   "skills/keikakusho/様式台帳.yaml": "d5bc3b98487d064475e2f54faab017e2438b17c36f767ff54f1f2274e2fd95fd",
   "skills/keikakusho/計画書入力_例.yaml": "a2f8ea1909101e6d82da4f1e986ce0cdfee3125265e9ef6852d0dbb14db47863",
-  "skills/kousin/SKILL.md": "7b993037e0eb969eb37977f3dde2ada6a49322fa2c0205fbb1fa77233c9af06a",
+  "skills/kousin/SKILL.md": "9365b454d40835ae7e8ade2683bf711c294045026bfa85905c53d97b44216a32",
   "skills/mail-sakusei/SKILL.md": "27f95dc8b53022e7d0a80ab0a22f4cc4f1bf421203dda9a3198f365b2ea9eb00",
   "skills/shoene-kihon/SKILL.md": "e48a98b37c0d1bce7290739a04033472f2ec7c938272fa3c4b51f0b4d0f2d7d5",
   "skills/shoene-kihon/references/段の順番と根拠資料.md": "8c66068da7295699691b78cd3ccf6de65c6d822c5bb3af0a3ab98dde3be63254",
   "skills/shoene-kihon/references/複合建築物の進め方.md": "c82fcc94c101c21f8aa6e98252e2adf2a1afa8b5c2ae30a843a020a0d47930d5",
-  "skills/shoene-setup/SKILL.md": "789065432c3e5f635f0095034210c69c39d801547cc1ca8565fa59df52ecc82c",
+  "skills/shoene-setup/SKILL.md": "61325632846e7867279bb5b6cc2762c3f1be4de7672357930d8e19250fce183d",
   "skills/shoene-setup/references/キーの申し込みの補助.md": "2431554b660b70231ace92f58ce5f184a7f8bf4efcb1c25f5a9a4dd8dd8d0dbd",
   "skills/shoene-setup/references/コマンドの案内.md": "2a66b3028c2579bd97683fdfe907732c1aace6e985de3a05f636da7b6b02d001",
   "skills/shoene-setup/references/必要な道具と入れ方.md": "905af7a9dfb27529cbd0f07b2f50758b4fc7bc6acbce1af2cf7f5bcd76792351",
@@ -63,5 +63,5 @@
   "skills/uketsuke/SKILL.md": "863d27590cae18c286366651c7951e60a7cf3731846ea6e8fb30f307ffdf4999",
   "skills/webpro-sousa/SKILL.md": "5bf901fc4729453f253c47ed2a9343455d39c05ef8d1166124faffc9ec110c69"
  },
- "sig": "DH4zU7HTfHlEGLhTK0mK+HnK0S9sAAb7i+yGb0qI+Ut421TlQvWwrr8xo/YgbV59HMDQ9+tEHpiC1tO6AGVzBg=="
+ "sig": "+ipFaYgRQiHbldPdVS2F8/0f7eyMlsTUbrEdkHpR+NrWqwJxw/JbNSlntH4mj8jNhmnbBE0zaRs48zgJ52r6CA=="
 }

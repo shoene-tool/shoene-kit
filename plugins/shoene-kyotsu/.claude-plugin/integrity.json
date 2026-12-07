@@ -1,9 +1,9 @@
 {
  "plugin": "shoene-kyotsu",
- "version": "1.7.4",
+ "version": "1.7.5",
  "files": {
   ".claude-plugin/icon.png": "945de6037a7510d31afdba4abda88572e77d9ea0dfc146edb0db3bc059324522",
-  ".claude-plugin/plugin.json": "1d190e021a746a0e68477dff01a6f5a41913a30ca69ef4791a60eaad4ce9382b",
+  ".claude-plugin/plugin.json": "636ed1ba3ceefdf51166ae21c12f366bf95109ed0c4074f46231657fb7c125af",
   "hooks/hooks.json": "93ca74f4035aa77b774eca5f90865df976b4e406e497ec1e826b51670655c9d2",
   "scripts/case_folder.py": "c6370dcf218e47db71018f002d730d992bbf692a29e1cbd437710ab27db01ddc",
   "scripts/dounyu_kakunin.py": "67d3f8e142db26eb2db76ca6f3c9635654e310050f8ad5a15038a1fa0be46d61",
@@ -12,12 +12,12 @@
   "scripts/kaizen.py": "0aafba118c15570170664415d999d3ec6f36f7b0295b1e4c748f8e367d0ed97b",
   "scripts/konkyo.py": "411546fcb372b0f0455622cf3db882e71ca6bf771b9f735e689aa17b669db0fd",
   "scripts/kousin_run.py": "51e041e37e12a4cb8a27245156d149c0b9826872bbdb55bb2de2799fa74f4001",
-  "scripts/license_check.py": "a835cbf36c7983cef9cc029c4c74a7a53346ee4c6cb9eb55f9c670f690814ab8",
+  "scripts/license_check.py": "513324e963b598284662d6fefff2b5c6b2f3eaad1a8df3cff13a9187989168f7",
   "scripts/license_guard.py": "0e05d0b2bb2783b66397e81dc500778f2340a4432b5d5539150e9a82c1baf4a1",
   "scripts/saishin_zumen.py": "031f49a5a3c8af6533d8165bce1450e331f8bd6b34dae0b1868fe01df6b5d94b",
-  "scripts/session_start.py": "f48c7aa292820347081f8e88e4188b0aa11d47d0512a88ed1f4f3d17faf2349c",
+  "scripts/session_start.py": "f06f3d043c11fdc2ee26cf52762656352d0bb659bdfe0f1c548dcc6031f3f453",
   "skills/hiroi-zumen/SKILL.md": "483ff1305f1f3b4b1e33306ddf523e20ae0709a18c97b092d68c75e432254f91",
-  "skills/hiroi-zumen/references/01_拾い図の作り方.md": "2fb7bc7d878f2adcc61e57c5f79fcdee9893f887566195a6ca59135aae8485d5",
+  "skills/hiroi-zumen/references/01_拾い図の作り方.md": "99e2b2e6010f790ccf165b1ff2973f5b8c1422178930f90a78d5b84294aea12e",
   "skills/hiroi-zumen/references/02_拾い方の決まりと根拠.md": "d61ff77798f82a103ac161942c8969caf0464c7b553186d141201028e4ba879e",
   "skills/hiroi-zumen/references/03_描き方の型.md": "6fe192368484bbcb30df51640e06fcc9c8f83214431f8206e2a6135efe1f0d67",
   "skills/hiroi-zumen/references/05_拾い図から集計表入力.md": "9e42a73a3c6a29b214e6d7eabc866713c62156c3a7f81db0e49cb27a4e86c446",
@@ -27,7 +27,7 @@
   "skills/hiroi-zumen/scripts/check_internal_notes.py": "4b8a48ba843e43d144eca140622e339a273902fc8d91451552dcc8ec38da6b0c",
   "skills/hiroi-zumen/scripts/dxf_kyuseki.py": "21796b0c5ee8e43822a348b5c4e084d490aa39c4fce5554b5dfb71b667a870ec",
   "skills/hiroi-zumen/scripts/gray_pdf.py": "7ea0cb2a541b77ee25b2d5b8b0119c3553a851488605f8b668017e929633d3b2",
-  "skills/hiroi-zumen/scripts/hiroi_lib.py": "c6609d0812c49aa414ed5ec2a995f3f7e80a1d4ae86c05fa209e6f8eabf576f7",
+  "skills/hiroi-zumen/scripts/hiroi_lib.py": "1a1fe1993e9d0802b869d75a64ee0187291fb9fa6ab46fa311d9a95f0ce2988b",
   "skills/hiroi-zumen/scripts/hiroi_walls.py": "94f9b57d0bd3a7758b1d14cfdda3b0e1bf6634149430852a22d71f22145687b1",
   "skills/hiroi-zumen/scripts/list_annots.py": "779739f953e3ff28b60d37a365e1233d195e4a53b4ad661240b15a00d744bec0",
   "skills/hiroi-zumen/scripts/make_hiroi_template.py": "a51a18c33a29ad4c22bab97a4a5afe7200a80068fc03bb8f04a745d370192464",
@@ -46,7 +46,7 @@
   "skills/keikakusho/計画書入力_例.yaml": "a2f8ea1909101e6d82da4f1e986ce0cdfee3125265e9ef6852d0dbb14db47863",
   "skills/kousin/SKILL.md": "9365b454d40835ae7e8ade2683bf711c294045026bfa85905c53d97b44216a32",
   "skills/mail-sakusei/SKILL.md": "27f95dc8b53022e7d0a80ab0a22f4cc4f1bf421203dda9a3198f365b2ea9eb00",
-  "skills/shoene-kihon/SKILL.md": "e48a98b37c0d1bce7290739a04033472f2ec7c938272fa3c4b51f0b4d0f2d7d5",
+  "skills/shoene-kihon/SKILL.md": "583f5b683127c581166dce7365ef548296213489fc19a930c730637a552d287c",
   "skills/shoene-kihon/references/段の順番と根拠資料.md": "8c66068da7295699691b78cd3ccf6de65c6d822c5bb3af0a3ab98dde3be63254",
   "skills/shoene-kihon/references/複合建築物の進め方.md": "c82fcc94c101c21f8aa6e98252e2adf2a1afa8b5c2ae30a843a020a0d47930d5",
   "skills/shoene-setup/SKILL.md": "114607e64ab77c3a137ddef83204a7fc447ab0d09e6bc13a7981e51855d43ed6",
@@ -63,5 +63,5 @@
   "skills/uketsuke/SKILL.md": "863d27590cae18c286366651c7951e60a7cf3731846ea6e8fb30f307ffdf4999",
   "skills/webpro-sousa/SKILL.md": "5bf901fc4729453f253c47ed2a9343455d39c05ef8d1166124faffc9ec110c69"
  },
- "sig": "dEPHCNPvDCcqXA37AMsermK/F/fDwtsuluMq9L2P5xKoR8S3fPL4MWLvqco9jwktvTz0x7AlDMrNNQsAGEmrBA=="
+ "sig": "3LJ8MjK58kvV/XOcrJqOz1v6riUEjv9C7GthmrO4YGdWlXujVVYlpyzsn+jqpbfgBuXn/EjQyARJY10/ERR3Dw=="
 }

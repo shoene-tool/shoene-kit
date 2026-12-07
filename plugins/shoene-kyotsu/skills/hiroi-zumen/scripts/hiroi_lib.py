@@ -266,10 +266,12 @@ TITLE_TODO = []
 
 def find_frame(page):
     """図面枠（頁でいちばん大きい四角形の線）を探す。見つからなければ頁の端から 20pt 内側。"""
-    W, H = page.rect.width, page.rect.height
-    M = page.rotation_matrix
+    return _frame_of(page.get_drawings(), page.rect.width, page.rect.height, page.rotation_matrix)
+
+
+def _frame_of(drawings, W, H, M):
     best = None
-    for dr in page.get_drawings():
+    for dr in drawings:
         r = dr["rect"] * M
         if r.width > 0.6 * W and r.height > 0.6 * H and r.width < W and r.height < H:
             if best is None or r.get_area() > best.get_area():
@@ -285,17 +287,27 @@ def place_titles():
         page = g.p
         W, H = page.rect.width, page.rect.height
         M = page.rotation_matrix
-        fr = frame or find_frame(page)
-        obs = [fitz.Rect(w_[:4]) * M for w_ in page.get_text("words")]
-        for dr in page.get_drawings():
+        drs = page.get_drawings()   # 建築の図面では数万本あるので 1 回だけ読む
+        fr = frame or _frame_of(drs, W, H, M)
+        tw_ = max(tw(l, size, False) for l in s.split("\n")) + 2 * PAD + 1
+        th_ = size * LH + 2 * PAD
+        # 候補（右上・右下の角の近く）の範囲にかかるものだけを数える（頁の全部と比べると、1 頁で何分もかかる）
+        zones = [fitz.Rect(fr.x1 - 3 - tw_ - 5 * 49 - 2, y0 - 2 - 75 * (dy < 0), fr.x1, y0 + th_ + 2 + 75 * (dy > 0))
+                 for y0, dy in ((fr.y0 + 3, 1), (fr.y1 - 3 - th_, -1))]
+
+        def near(r):
+            return any(r.intersects(z) for z in zones)
+        obs = [r for r in (fitz.Rect(w_[:4]) * M for w_ in page.get_text("words")) if near(r)]
+        for dr in drs:
             r = dr["rect"] * M
             if r.width > 0.5 * W or r.height > 0.5 * H:
                 continue
-            obs.append(r)
+            if near(r):
+                obs.append(r)
         for a in page.annots():
-            obs.append(a.rect * M)
-        tw_ = max(tw(l, size, False) for l in s.split("\n")) + 2 * PAD + 1
-        th_ = size * LH + 2 * PAD
+            r = a.rect * M
+            if near(r):
+                obs.append(r)
         cands = []
         for corner, y0, dy in (("右上", fr.y0 + 3, 1), ("右下", fr.y1 - 3 - th_, -1)):
             for k in range(50):            # 右端から左へ 250pt まで

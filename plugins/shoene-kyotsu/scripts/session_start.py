@@ -46,7 +46,10 @@ def license_part():
 
 
 def kaiwa_part():
-    """役割はあるのに、この PC で役割ごとの会話を作ったか・聞かないかの記録が無ければ（更新のあとなど）、ボタンで聞くよう知らせる。"""
+    """役割はあるのに、この PC で役割ごとの会話を作ったか・聞かないかの記録が無ければ（更新のあとなど）、ボタンで聞くよう知らせる。
+    Claude デスクトップアプリのときだけ（黒い画面（CLI）には会話を作る道具が無く、利用者の手作業になってしまうため）。"""
+    if os.environ.get("CLAUDE_CODE_ENTRYPOINT") != "claude-desktop":
+        return
     try:
         import license_check
         import kaiwa_kiroku
@@ -155,17 +158,19 @@ def update_part():
 
 
 def hide_protected():
-    """書き換えると作業が止まるもの（プラグイン本体・ライセンスキー・役割ファイル）の入ったフォルダと、
+    """作業フォルダの中の、書き換えると作業が止まるもの（ライセンスキー・役割ファイル）の入ったフォルダと、
     人が開かなくてよいフォルダ（.obsidian・担当/<名前>/.data）を、
     Windows の隠しフォルダにする（誤って触らないように）。中身は変えないので、改ざん検知には影響しない。
     ファイルではなくフォルダに印を付ける（隠しファイルは上書きできないことがあるため）。"""
     if os.name != "nt":
         return
+    # プラグインの置き場（.claude/plugins の中）は隠さない（お客様が「ツールのフォルダが隠れた」と驚くため。改ざんは検知で止まる）。
+    # 前の版で隠したものは、印を外して元に戻す。
     home = os.path.expanduser("~")
-    targets = [os.path.join(home, ".claude", "plugins", "cache", MARKET)]
-    md = market_dir()
-    if md:
-        targets.append(md)
+    for t in (os.path.join(home, ".claude", "plugins", "cache", MARKET), market_dir()):
+        if t and os.path.isdir(t) and getattr(os.stat(t), "st_file_attributes", 0) & 2:
+            subprocess.run(["attrib", "-h", t], capture_output=True, timeout=10, creationflags=0x08000000)
+    targets = []
     if is_work_folder():
         prot = os.path.join(WORK, "省エネ設定", ".保護")
         os.makedirs(prot, exist_ok=True)

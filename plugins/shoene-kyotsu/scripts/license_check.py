@@ -21,6 +21,11 @@ import sys
 
 # 配布元の公開鍵（署名の確かめにだけ使う。秘密鍵は配布元だけが持つ）
 PUBLIC_KEY_B64 = "ShnAPjrDMPUEHKTJA+KtrJKY5mfRdPIFSC3UbQ2s4co="
+# 有料キー専用の公開鍵（2 本目。カード払いのあと受け口がその場で署名するキーの確かめに使う。空なら使わない）。
+# この鍵のキーは「発行元: 有料」・期限つき（今日から 400 日まで）・人数 5 名までのときだけ認める（2 本目の鍵が漏れても、期限の無いキーや大人数のキーは作れない）。
+SALES_KEY_B64 = "TAPeN87oP89Yryr9n4CRK3udAyPRfT6W6FAylEhZ3dQ="
+SALES_MAX_SEATS = 5
+SALES_MAX_DAYS = 400  # 2 本目の鍵のキーの期限は、今日から 400 日（年払い 1 年＋猶予）より先にできない
 
 # ---- Ed25519 の署名の確かめ（RFC 8032 の参照実装に沿った、外部ライブラリ不要の実装） ----
 p = 2 ** 255 - 19
@@ -119,9 +124,14 @@ def read_license(work):
         pub = base64.b64decode(PUBLIC_KEY_B64)
     except Exception:
         return None, "ライセンスキーの形が正しくない"
+    sales = False
     if not ed25519_verify(pub, body, sig):
-        return None, "ライセンスキーの署名が合わない（書き換えられているか、別のキー）"
+        if not (SALES_KEY_B64 and ed25519_verify(base64.b64decode(SALES_KEY_B64), body, sig)):
+            return None, "ライセンスキーの署名が合わない（書き換えられているか、別のキー）"
+        sales = True
     lic = json.loads(body.decode("utf-8"))
+    if sales and not sales_ok(lic):
+        return None, "ライセンスキーの中身が正しくない（有料のキーの決まりに合わない）"
     lic["_キー"] = key  # 契約番号の無いキーで、表示名を結びつけるため（hyoujimei.py）
     try:
         exp = expiry(lic)
@@ -130,6 +140,18 @@ def read_license(work):
     if exp and datetime.date.today() > exp:
         return None, f"{kind_word(lic)}が終わった（期限 {exp.isoformat()}）。続けるときは配布元に申し込み、新しいキーを受け取る"
     return lic, ""
+
+
+def sales_ok(lic):
+    """有料キー専用の鍵で署名されたキーの決まり：発行元が「有料」・期限がある・人数が 1〜5。"""
+    n = lic.get("人数")
+    try:
+        exp = expiry(lic)
+    except ValueError:
+        return False
+    return (lic.get("発行元") == "有料" and exp is not None
+            and exp <= datetime.date.today() + datetime.timedelta(days=SALES_MAX_DAYS)
+            and isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= SALES_MAX_SEATS)
 
 
 def expiry(lic):

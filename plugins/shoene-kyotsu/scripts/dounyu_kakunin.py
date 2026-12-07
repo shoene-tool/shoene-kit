@@ -54,6 +54,21 @@ PDFX = [r"C:\Program Files\Tracker Software\PDF Editor\PDFXEdit.exe",
         r"C:\Program Files\Tracker Software\PDF Editor\PDFXEdit10.exe"]
 
 
+def pdfx_store():
+    """Microsoft Store 版の PDF-XChange Editor が入っていれば、そのパッケージの名前（無ければ ""）。
+    Store 版は WindowsApps の中に入り、場所を開けないので、Windows の「入っているアプリの一覧」で確かめる。Lite は数えない。"""
+    if os.name != "nt":
+        return ""
+    ps = ("Get-AppxPackage | Where-Object { ($_.Name + ' ' + $_.Publisher) -match 'PDF-?XChange|Tracker ?Software' "
+          "-and $_.Name -notmatch 'Lite' } | Select-Object -First 1 -ExpandProperty Name")
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
+                           capture_output=True, timeout=30)
+        return r.stdout.decode("cp932", "replace").strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
 # ---- 記録 ----
 def record_path():
     return os.path.join(os.path.expanduser("~"), ".claude", "shoene-kit", "導入確認.json")
@@ -122,8 +137,9 @@ def auto_checks(work, plans):
     fonts = os.environ.get("HIROI_FONT_DIR", r"C:\Windows\Fonts")
     res.append((os.path.exists(os.path.join(fonts, "YuGothM.ttc")), "游ゴシック（Windows に入っている文字）", "Windows の設定 → フォント で游ゴシックを確かめる"))
     pdfx = env_value(work, "PDF-XChange")
-    found = (pdfx and os.path.exists(pdfx)) or any(os.path.exists(x) for x in PDFX)
-    res.append((bool(found), "PDF-XChange Editor（Lite ではなく Editor）", "開発元の公式サイトから入れる。別の場所に入れたときは 環境設定.md に場所を書く"))
+    found = (pdfx and os.path.exists(pdfx)) or any(os.path.exists(x) for x in PDFX) or bool(pdfx_store())
+    res.append((bool(found), "PDF-XChange Editor（Lite ではなく Editor。Microsoft Store 版でもよい）",
+                "開発元の公式サイトか Microsoft Store から入れる。別の場所に入れたときは 環境設定.md に場所を書く（Store 版は `ストア版` と書く）"))
     if "非住宅" in plans:
         ok = False
         if os.name == "nt":

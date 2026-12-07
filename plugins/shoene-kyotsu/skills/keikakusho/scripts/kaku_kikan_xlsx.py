@@ -529,7 +529,7 @@ PS_WRITE = (
     "try { $wb = $x.Workbooks.Open($src, 0, $true); "
     "foreach ($i in $items) { try { $r = $wb.Worksheets.Item($i.s).Range($i.c); "
     "if ($i.t -eq 'n') { if ($i.f) { try { $r.NumberFormat = $i.f } catch {} }; $r.Value2 = [double]$i.v } "
-    "else { $v = [string]$i.v; if ($v -match '^[0-9=+-]') { try { $r.NumberFormat = '@' } catch { $v = \"'\" + $v } }; $r.Value2 = $v } } "
+    "else { $v = [string]$i.v; if ($v -match '^[0-9=+-]') { try { $r.NumberFormat = '@' } catch { $v = \"'\" + $v } }; if ($i.k) { try { $r.HorizontalAlignment = -4152 } catch {} }; $r.Value2 = $v } } "
     "catch { $bad += ($i.s + '!' + $i.c) } }; "
     "$wb.SaveAs($dst, 51); $wb.Close($false) } finally { $x.Quit() }; "
     "if ($bad.Count) { Write-Output ('NG:' + ($bad -join ',')) } }"
@@ -549,9 +549,24 @@ def number_format(v):
     return ("0." + "0" * places) if places else ""
 
 
-def save_excel(form, writes, out):
-    items = [{"s": s, "c": cell_name(c, r), "v": str(v), "t": "n" if isinstance(v, (int, float)) else "s",
-              "f": number_format(v)} for s, c, r, v in writes]
+def num_text(v):
+    pl = getattr(v, "places", 0)
+    if pl:
+        return f"{float(v):.{pl}f}"
+    return str(int(v)) if float(v).is_integer() else str(v)
+
+
+def save_excel(form, writes, out, shrink=False):
+    """shrink：数を書いた桁のまま文字にして右に寄せる（設計内容説明書の「（　）㎡」のような狭い欄で
+    「##」にせず、左の空いたセルにはみ出して見えるようにするため）。"""
+    items = []
+    for s, c, r, v in writes:
+        num = isinstance(v, (int, float)) and not isinstance(v, bool)
+        if shrink and num:
+            items.append({"s": s, "c": cell_name(c, r), "v": num_text(v), "t": "s", "f": "", "k": True})
+        else:
+            items.append({"s": s, "c": cell_name(c, r), "v": str(v), "t": "n" if num else "s",
+                          "f": number_format(v), "k": False})
     fd, js = tempfile.mkstemp(suffix=".json")
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(items, f, ensure_ascii=False)
@@ -568,11 +583,18 @@ def save_excel(form, writes, out):
     return [x for x in o.strip().split("NG:", 1)[1].split(",")] if "NG:" in o else []
 
 
-def save_openpyxl(form, writes, out):
+def save_openpyxl(form, writes, out, shrink=False):
+    import copy
     import openpyxl
     wb = openpyxl.load_workbook(form)
     for s, c, r, v in writes:
         cell = wb[s].cell(r, c)
+        if shrink and isinstance(v, (int, float)) and not isinstance(v, bool):
+            cell.value = num_text(v)
+            al = copy.copy(cell.alignment)
+            al.horizontal = "right"
+            cell.alignment = al
+            continue
         cell.value = float(v) if isinstance(v, Num) else v
         if number_format(v):
             cell.number_format = number_format(v)

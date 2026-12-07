@@ -43,6 +43,21 @@ fontdir = os.environ.get("HIROI_FONT_DIR", r"C:\Windows\Fonts")
 for f in ("YuGothM.ttc", "YuGothB.ttc"):
     show(os.path.exists(os.path.join(fontdir, f)), f"游ゴシック {f}（{fontdir}）")
 
+def pdfx_store():
+    """Microsoft Store 版の PDF-XChange Editor が入っていれば、そのパッケージの名前（無ければ ""）。
+    Store 版は WindowsApps の中に入り、場所を開けないので、Windows の「入っているアプリの一覧」で確かめる。Lite は数えない。"""
+    if os.name != "nt":
+        return ""
+    ps = ("Get-AppxPackage | Where-Object { ($_.Name + ' ' + $_.Publisher) -match 'PDF-?XChange|Tracker ?Software' "
+          "-and $_.Name -notmatch 'Lite' } | Select-Object -First 1 -ExpandProperty Name")
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
+                           capture_output=True, timeout=30)
+        return r.stdout.decode("cp932", "replace").strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
 cfg = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.getcwd(), "省エネ設定", "環境設定.md")
 if os.path.exists(cfg):
     txt = open(cfg, encoding="utf-8").read()
@@ -50,7 +65,10 @@ if os.path.exists(cfg):
     show(bool(m) and "ここに" not in m.group(1), "DXF を開ける CAD（人が確かめる用）：" + (m.group(1) if m else "環境設定.md に無い"))
     for key in ("Python", "PDF-XChange Editor"):
         m = re.search(re.escape(key) + r"[^\n|]*\|\s*`([^`]+)`", txt)
-        if m and "ここに" not in m.group(1):
+        if m and key == "PDF-XChange Editor" and "ストア" in m.group(1):
+            name = pdfx_store()
+            show(bool(name), f"{key}：Microsoft Store 版" + (f"（{name}）" if name else "が見つからない"))
+        elif m and "ここに" not in m.group(1):
             show(os.path.exists(m.group(1)), f"{key}：{m.group(1)}")
         else:
             show(False, f"{key} の場所が 環境設定.md にまだ書かれていない")

@@ -1,9 +1,9 @@
 {
  "plugin": "shoene-kyotsu",
- "version": "1.6.0",
+ "version": "1.6.1",
  "files": {
   ".claude-plugin/icon.png": "945de6037a7510d31afdba4abda88572e77d9ea0dfc146edb0db3bc059324522",
-  ".claude-plugin/plugin.json": "65a52e81e9b53cf6ba342fcdad74b02ce4807e89c84644ee39881f5f5851aacf",
+  ".claude-plugin/plugin.json": "a1504d70cd9ac14238533cd710e66d6a9d4dda3872af0e990a28e2750128976e",
   "hooks/hooks.json": "93ca74f4035aa77b774eca5f90865df976b4e406e497ec1e826b51670655c9d2",
   "scripts/case_folder.py": "c6370dcf218e47db71018f002d730d992bbf692a29e1cbd437710ab27db01ddc",
   "scripts/dounyu_kakunin.py": "f9a1178a9cca113fe5356eeb04b4d230b9d9ed3ccce958532dd833fa5c4c6d06",
@@ -48,7 +48,7 @@
   "skills/shoene-kihon/SKILL.md": "e48a98b37c0d1bce7290739a04033472f2ec7c938272fa3c4b51f0b4d0f2d7d5",
   "skills/shoene-kihon/references/段の順番と根拠資料.md": "8c66068da7295699691b78cd3ccf6de65c6d822c5bb3af0a3ab98dde3be63254",
   "skills/shoene-kihon/references/複合建築物の進め方.md": "c82fcc94c101c21f8aa6e98252e2adf2a1afa8b5c2ae30a843a020a0d47930d5",
-  "skills/shoene-setup/SKILL.md": "51edc6f1121ea5754c076dc03e3b04826b80b9f0669dff4f8387f4c1ca47500d",
+  "skills/shoene-setup/SKILL.md": "d0b4ba991e744a45391fab29c9accdff10b395db36ed1db049393489c7af91a1",
   "skills/shoene-setup/references/コマンドの案内.md": "2a66b3028c2579bd97683fdfe907732c1aace6e985de3a05f636da7b6b02d001",
   "skills/shoene-setup/references/必要な道具と入れ方.md": "905af7a9dfb27529cbd0f07b2f50758b4fc7bc6acbce1af2cf7f5bcd76792351",
   "skills/shoene-setup/scripts/make_roles.py": "a0b14a95f72a548dee52dcfe2f0b4e50ee65ab6f808c6a809e744ea6b78c3c37",
@@ -61,5 +61,5 @@
   "skills/uketsuke/SKILL.md": "863d27590cae18c286366651c7951e60a7cf3731846ea6e8fb30f307ffdf4999",
   "skills/webpro-sousa/SKILL.md": "5bf901fc4729453f253c47ed2a9343455d39c05ef8d1166124faffc9ec110c69"
  },
- "sig": "VqNn+C1UIlNx0X2QtizgnzunFhZcyAYmOXNcfBEj1TzM4/MG4KTLw41vKxoiyAtztgaeoczIq+e5Cnp1iAE+Dg=="
+ "sig": "AiFoXK5i+aomQEWIm5xRz/LFTdQ5Q6QLpwy2YrfcZ0KrX+TZi2LkO0gHd/Y5GUaLfL3gCA8Eo8NlOntDpXZHCQ=="
 }

@@ -12,19 +12,20 @@ description: 省エネ計算 自動ツール（プラグイン）の更新・入
 - 自分で確かめるとき：`python -I ${CLAUDE_PLUGIN_ROOT}/scripts/session_start.py`
 
 ## 2. 更新する（利用者が「はい」と言ったら）
-利用者に次を順に案内する（Claude Code の入力欄に打ってもらう）：
-1. `/plugin marketplace update shoene-kit`（配布所の最新を読む）
-2. `/plugin` を開き、「Installed（インストール済み）」で省エネのプラグインを選び、更新（Update）を選ぶ。3つとも新しい版があれば3つとも。
-3. Claude Code を開き直す（新しい版が読み込まれる）。
-4. 開き直したあと、【更新のお知らせ】が消えていれば完了。更新履歴の要点を利用者に伝える。
+Claude が PowerShell で次を順に実行する（実行する前に毎回「何をするか・なぜ安全か」を1〜2行で言う）。`claude` コマンドが見つからないときは、Claude デスクトップアプリの中にある `claude.exe` を探して使う。
+1. `claude plugin marketplace update shoene-kit`（配布所の最新を読む）
+2. 新しい版がある省エネのプラグインごとに `claude plugin update <プラグイン>@shoene-kit`（例 `shoene-kyotsu@shoene-kit`）。
+3. `claude plugin list` で版を確かめ、利用者に見せる。
+4. 「Claude のアプリを閉じて開き直してください（新しい版が読み込まれます）」と伝える。開き直したあと、【更新のお知らせ】が消えていれば完了。更新履歴の要点を利用者に伝える。
+- デスクトップアプリでは、入力欄の `/plugin` は設定の画面を開くだけなので、利用者に打たせない。
 
 ## 3. 改ざんを検知したとき（【改ざん検知】【停止中】）
-プラグインのファイルが配布元の版と違うので、すべての作業が止まっている。入れ直すと元に戻る。
-1. `/plugin` を開き、止まっているプラグインを削除（Uninstall）する。
-2. `/plugin install shoene-kyotsu@shoene-kit`（住宅プランなら `shoene-jutaku@shoene-kit`、非住宅プランなら `shoene-hijutaku@shoene-kit` も）。
-3. Claude Code を開き直す。
+プラグインのファイルが配布元の版と違うので、すべての作業が止まっている。入れ直すと元に戻る。Claude が説明してから、PowerShell で次を実行する（止まっている間も、この入れ直しはできる）。
+1. `claude plugin uninstall <止まっているプラグイン>@shoene-kit`
+2. `claude plugin install <同じプラグイン>@shoene-kit`（`shoene-kyotsu` を消したときは、住宅・非住宅のプラグインも入っているか `claude plugin list` で確かめる）。
+3. 「Claude のアプリを閉じて開き直してください」と伝える。
 - 作業フォルダの設定・社員一覧・記憶・案件は、プラグインの外にあるので消えない。
-- 入れ直しても止まるときは、配布元に連絡する（表示された文をそのまま伝える）。
+- 入れ直しても止まるときは、配布元に連絡する（表示された文をそのまま伝える）。プラグインの中のファイルを消したり書き換えたりして直そうとしない。
 
 ## 4. 契約人数を超えて止まったとき
 - 役割が契約人数より多い。`省エネ設定/社員一覧.md` から外す人を消し、`shoene-setup` の「B. 役割を作り直す」を行う（止まっている間もこの操作はできる）。

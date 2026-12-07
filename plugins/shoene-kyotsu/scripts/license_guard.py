@@ -276,7 +276,7 @@ def main():
         sys.exit(2)
     if tamper:
         msg = ("【停止中】プラグインの改ざんを検知したため、すべての作業を止めています（" + "／".join(tamper) + "）。"
-               "プラグインを入れ直すまで作業はできません。手順：/plugin で省エネのプラグインを削除してから入れ直す"
+               "プラグインを入れ直すまで作業はできません。手順：claude plugin uninstall と claude plugin install で入れ直す"
                "（kousin スキルの「改ざんを検知したとき」）。")
         sys.stderr.buffer.write(msg.encode("utf-8"))
         sys.exit(2)

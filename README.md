@@ -4,12 +4,17 @@
 今はベータ版（試しに使っていただく版）です。AI が作ったものは、必ず人が確かめてからお使いください。
 **ツールはライセンスキーが無いと動きません。** キーはお申し込みのあとに配布元からお送りします（お申し込み・お問い合わせ：https://shoeneseinou-sekkeisupport.com/contact-us/）。
 
-入れ方（Claude Code の入力欄に 1 行ずつ）：
+入れ方：Claude Code の入力欄に、次の枠の中をそのまま貼って送ります（Claude が説明してから入れます）。
 ```
-/plugin marketplace add shoene-tool/shoene-kit
-/plugin install shoene-kyotsu@shoene-kit
+省エネ計算 自動ツール（Shoene Tool）を、このパソコンの Claude Code に入れてください。私はパソコンに詳しくありません。
+実行する前に毎回、「何をするか」と「なぜ安全か」を、やさしい言葉で1〜2行で先に説明してください。
+1. PowerShell で claude plugin marketplace add shoene-tool/shoene-kit を実行して、配布所を登録する。claude コマンドが見つからないときは、Claude デスクトップアプリの中にある claude.exe を探して使う。
+2. claude plugin install shoene-kyotsu@shoene-kit を実行する（どのプランでも必ず入れる土台）。
+3. 私のプラン（住宅／非住宅／住宅＋非住宅）を選択肢で聞き、住宅は shoene-jutaku@shoene-kit、非住宅は shoene-hijutaku@shoene-kit、住宅＋非住宅は両方を claude plugin install で入れる。
+4. claude plugin list を実行して、入ったものと版を見せる。
+終わったら、Claude のアプリを閉じて開き直し、「省エネの初回設定をして」と頼むよう教えてください。
 ```
-そのあと、住宅プランは `shoene-jutaku@shoene-kit`、非住宅プランは `shoene-hijutaku@shoene-kit` も入れます。くわしくは `導入手順.md`。
+くわしくは `導入手順.md`。
 
 | プラグイン | 内容 | プラン |
 |---|---|---|

@@ -3,7 +3,8 @@
 
 使い方:  python -I make_roles.py <作業フォルダ> <このスキルの templates フォルダ> <ライセンス確認スクリプト>
   作業フォルダの .claude/agents/ に役割ファイルを作る（前に作った省エネの役割ファイルは作り直す）。
-  担当者のフォルダ 担当/<名前>/記憶/・担当/<名前>/案件/ も無ければ作る。
+  担当者のフォルダ 担当/<名前>/.data/（記憶。隠しフォルダ）・担当/<名前>/案件/ も無ければ作る。
+  前の形の 担当/<名前>/記憶/ があれば .data/ に移す。作業フォルダの .claude・.obsidian と各 .data を隠しフォルダにする。
   人数がライセンスの契約人数を超えるときは、何も作らずに止まる。
 """
 import os
@@ -27,14 +28,14 @@ description: {title}（{name}用）。{name}さんの担当案件について{wh
 
 ## 始めに必ず
 1. `shoene-kihon` スキル（共通ルール）を読み、そのとおりに動く。【ライセンス】【改ざん検知】で止まっているときは作業しない。
-2. 作業フォルダの `省エネ設定/環境設定.md` と、`担当/{name}/記憶/` の中を読む。
+2. 作業フォルダの `省エネ設定/環境設定.md` と、`担当/{name}/.data/`（記憶） の中を読む。
 3. 扱う案件は `担当/{name}/案件/` の中だけ。ほかの担当者のフォルダは読まない（頼まれたときを除く）。
 
 ## すること
 {todo}
 
 ## 終わるときに
-- 案件の進み具合は案件カルテ（`.data/00_案件カルテ.md`）に、{name}さんの好み・注意・続きに要ることは `担当/{name}/記憶/` に書く（事実と決まったことだけ）。
+- 案件の進み具合は案件カルテ（`.data/00_案件カルテ.md`）に、{name}さんの好み・注意・続きに要ることは `担当/{name}/.data/`（記憶） に書く（事実と決まったことだけ）。
 - 共通して役立つコツは `省エネ設定/学びメモ.md` に書く（案件名・数値は書かない）。
 - プラグインのファイルは書き換えない。
 """
@@ -64,7 +65,7 @@ description: メール作成役（共通）。省エネ業務のメール（設�
 あなたは **メール作成役** です。
 1. `shoene-kihon` スキル（共通ルール）を読み、そのとおりに動く。止まっているときは作業しない。
 2. `mail-sakusei` スキルの手順で、文面を作り、Gmail に下書きを作る。**送信はしない**（人が確かめて送る）。
-3. どの担当者の案件のメールかを確かめ、その担当者の `担当/<名前>/記憶/` にある宛先・言葉づかいの注意を読む。
+3. どの担当者の案件のメールかを確かめ、その担当者の `担当/<名前>/.data/`（記憶） にある宛先・言葉づかいの注意を読む。
 """
 
 
@@ -88,6 +89,36 @@ def read_people(work):
     return people
 
 
+def move_memory(work, name):
+    """前の形の 担当/<名前>/記憶/ を .data/ に移す。同じ名前のファイルが両方にあるときは移さずに残す。"""
+    old = os.path.join(work, "担当", name, "記憶")
+    new = os.path.join(work, "担当", name, ".data")
+    if not os.path.isdir(old):
+        return ""
+    if not os.path.exists(new):
+        os.replace(old, new)
+        return f"  {name}：記憶/ を .data/ に移した"
+    left = []
+    for f in os.listdir(old):
+        if os.path.exists(os.path.join(new, f)):
+            left.append(f)
+        else:
+            os.replace(os.path.join(old, f), os.path.join(new, f))
+    if left:
+        return f"  {name}：記憶/ の {len(left)} 件は .data/ に同じ名前があるので残した（中身を見比べて人が決める）"
+    os.rmdir(old)
+    return f"  {name}：記憶/ の中身を .data/ に移した"
+
+
+def hide(paths):
+    """Windows の隠しフォルダにする（中身は変えない）。"""
+    if os.name != "nt":
+        return
+    for p in paths:
+        if os.path.isdir(p):
+            subprocess.run(["attrib", "+h", p], capture_output=True, timeout=10, creationflags=0x08000000)
+
+
 def main():
     if len(sys.argv) < 4:
         sys.exit(__doc__)
@@ -107,21 +138,32 @@ def main():
     for f in os.listdir(adir):
         if f.startswith("shoene-") and f.endswith(".md"):
             os.remove(os.path.join(adir, f))
+    notes = []
+    hidden = [os.path.join(work, ".claude"), os.path.join(work, ".obsidian")]
     for name, pid in people:
         for kind, (title, what) in ROLE.items():
             short = title.replace("省エネ", "")
             txt = BODY.format(kind=kind, id=pid, name=name, title=title, what=what, short=short,
                               todo=TODO[kind].format(name=name))
             open(os.path.join(adir, f"shoene-{kind}-{pid}.md"), "w", encoding="utf-8", newline="\n").write(txt)
-        for sub in ("記憶", "案件"):
-            os.makedirs(os.path.join(work, "担当", name, sub), exist_ok=True)
-        mem = os.path.join(work, "担当", name, "記憶", "README.md")
+        moved = move_memory(work, name)
+        if moved:
+            notes.append(moved)
+        data = os.path.join(work, "担当", name, ".data")
+        os.makedirs(data, exist_ok=True)
+        os.makedirs(os.path.join(work, "担当", name, "案件"), exist_ok=True)
+        mem = os.path.join(data, "README.md")
         if not os.path.exists(mem):
-            open(mem, "w", encoding="utf-8").write(f"# {name}さんの記憶\n\n{name}さん用の役割が覚えておくこと（事実と決まったことだけ）。\n")
+            open(mem, "w", encoding="utf-8", newline="\n").write(
+                f"# {name}さんの記憶\n\n{name}さん用の役割が覚えておくこと（事実と決まったことだけ）。\n")
+        hidden.append(data)
     open(os.path.join(adir, "shoene-mail.md"), "w", encoding="utf-8", newline="\n").write(MAIL)
+    hide(hidden)
     print(f"役割を作った：{len(people)} 名（契約 {'無制限' if limit >= 10 ** 6 else str(limit) + ' 名'}）＋メール作成役")
     for name, pid in people:
         print(f"  省エネ作業役（{name}用）= shoene-sagyo-{pid}／省エネ相談役（{name}用）= shoene-soudan-{pid}")
+    for n in notes:
+        print(n)
     print("Claude Code を開き直すと役割が使えるようになる。")
 
 

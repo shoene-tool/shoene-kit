@@ -128,7 +128,8 @@ def update_part():
 
 
 def hide_protected():
-    """書き換えると作業が止まるもの（プラグイン本体・ライセンスキー・役割ファイル）の入ったフォルダを、
+    """書き換えると作業が止まるもの（プラグイン本体・ライセンスキー・役割ファイル）の入ったフォルダと、
+    人が開かなくてよいフォルダ（.obsidian・担当/<名前>/.data）を、
     Windows の隠しフォルダにする（誤って触らないように）。中身は変えないので、改ざん検知には影響しない。
     ファイルではなくフォルダに印を付ける（隠しファイルは上書きできないことがあるため）。"""
     if os.name != "nt":
@@ -145,7 +146,17 @@ def hide_protected():
         new = os.path.join(prot, "ライセンス.txt")
         if os.path.exists(old) and not os.path.exists(new):
             os.replace(old, new)  # 前の場所にあれば隠しフォルダへ移す
-        targets += [prot, os.path.join(WORK, ".claude")]
+        targets += [prot, os.path.join(WORK, ".claude"), os.path.join(WORK, ".obsidian")]
+        tanto = os.path.join(WORK, "担当")
+        for name in (os.listdir(tanto) if os.path.isdir(tanto) else []):
+            old = os.path.join(tanto, name, "記憶")
+            new = os.path.join(tanto, name, ".data")
+            if os.path.isdir(old) and not os.path.exists(new):
+                try:
+                    os.replace(old, new)  # 前の形の「記憶」を .data に移す（中身はそのまま）
+                except OSError:
+                    pass
+            targets.append(new)
     for t in targets:
         if os.path.isdir(t):
             subprocess.run(["attrib", "+h", t], capture_output=True, timeout=10, creationflags=0x08000000)

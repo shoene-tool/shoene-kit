@@ -139,6 +139,19 @@ def allowed_update(tool, inp):
 SETUP_PY = ("dounyu_kakunin.py", "check_env.py", "license_check.py", "make_roles.py", "session_start.py")
 
 
+PLUGIN_READ = re.compile(r'(cat|type|Get-Content|gc|head|more)(\s+-(Raw|Encoding\s+\S+|n\s*\d+|TotalCount\s+\d+))*\s+("([^"]+)"|\'([^\']+)\'|(\S+))(\s+-(Raw|Encoding\s+\S+))*\s*', re.IGNORECASE)
+
+
+def plugin_file_read(cmd):
+    """このプラグインの中のファイル（手順書・ひな形など）を読むだけのコマンドか。書き込み・つなげたコマンドは数えない。"""
+    m = PLUGIN_READ.fullmatch(cmd.strip())
+    if not m:
+        return False
+    root = os.path.dirname(HERE)
+    path = (m.group(5) or m.group(6) or m.group(7)).replace("PLUGIN_ROOT", root)
+    return norm(path).startswith(norm(root) + "/")
+
+
 def allowed_setup(tool, inp, work):
     """導入確認が済むまでに許す操作：初回設定（省エネ設定/ と CLAUDE.md の書き込み、ひな形の写し）、
     道具の確認、部品の入れ方、ライセンス・役割の操作。省エネの作業そのもの（案件・拾い図・ブラウザ）は止める。"""
@@ -154,8 +167,10 @@ def allowed_setup(tool, inp, work):
             return False  # つなげたコマンドは許さない
         if re.fullmatch(r"(python|py|git)(\.exe)?\s+--version", cmd):
             return True
-        if re.fullmatch(r"python(\.exe)?\s+-m\s+pip\s+install(\s+(pymupdf|pyyaml|openpyxl))+", cmd):
+        if re.fullmatch(r"(python|py)(\.exe)?\s+-m\s+pip\s+install(\s+--user)?(\s+(pymupdf|pyyaml|openpyxl|python-docx))+", cmd):
             return True
+        if plugin_file_read(cmd):
+            return True  # このプラグインの手順書などを読むだけ
         if re.match(r"python(\.exe)?\s+(-I\s+)?\S*", cmd) and any(x in cmd for x in SETUP_PY) and ("shoene-kyotsu" in cmd or "PLUGIN_ROOT" in cmd):
             return True
         if re.match(r"(cp|copy|Copy-Item)\b", cmd) and "templates" in cmd and ("shoene-kyotsu" in cmd or "PLUGIN_ROOT" in cmd):

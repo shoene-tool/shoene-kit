@@ -148,6 +148,27 @@ def env_value(work, key):
     return ""
 
 
+PARTS = (("fitz", "pymupdf"), ("yaml", "pyyaml"), ("openpyxl", "openpyxl"), ("docx", "python-docx"))
+
+
+def pre_checks(work):
+    """導入確認の画面を開く前にそろえるもの（Claude がそろえられるもの）。足りないものの案内の文のリスト（無ければ空）。"""
+    out = []
+    miss = [n for m, n in PARTS if importlib.util.find_spec(m) is None]
+    if miss:
+        out.append("Python の部品が足りない（" + "・".join(miss) + "）。利用者に「ツールが使う Python の部品を入れます。インターネットから公式の部品を落として入れるだけで、ほかは変えません」と説明してから、"
+                   f"次の 1 行を実行する（利用者が「許可」を押す）：python -m pip install {' '.join(miss)}")
+    pdfx = env_value(work, "PDF-XChange")
+    if not ((pdfx and os.path.exists(pdfx)) or any(os.path.exists(x) for x in PDFX) or pdfx_store()):
+        reg = pdfx_registry()
+        if reg:
+            out.append(f"PDF-XChange Editor はふつうと違う場所に入っている：{reg}。省エネ設定/環境設定.md の PDF-XChange Editor の欄にこの場所を書く")
+        else:
+            out.append("PDF-XChange Editor が見つからない。利用者に、入っているか（入れた場所か Microsoft Store 版か）を聞き、入っていれば 省エネ設定/環境設定.md に場所（Store 版は `ストア版`）を書く。"
+                       "入っていなければ、shoene-setup の references/必要な道具と入れ方.md の手順で入れ方を案内する")
+    return out
+
+
 def auto_checks(work, plans):
     """[(OK か, 名前, 入れ方)]"""
     res = []
@@ -409,6 +430,15 @@ def main():
     lic, why = license_check.read_license(work)
     if not lic:
         sys.exit(f"先にライセンスキーを置いてください（{why}）。")
+    # 画面を開く前に、Claude が先にそろえられるもの（Python の部品・PDF-XChange の場所）を確かめる
+    # （画面で全部答えてから「足りない」で確定できない、ということを防ぐ）
+    pre = pre_checks(work)
+    if pre:
+        print("【導入確認の前に】画面を開く前に、次をそろえる（画面はまだ開いていない）：")
+        for line in pre:
+            print("  - " + line)
+        print("そろえたら、もう一度この 1 行を実行する（足りないものが無ければ画面が開く）。")
+        sys.exit(0)
     if importlib.util.find_spec("tkinter") is None:
         print("この PC では画面を開けないので、ご本人に PowerShell で次の 1 行を実行してもらってください（数字で答える形）。"
               "shoene-setup スキルの references/コマンドの案内.md の「基本の4つ」を 1 つずつ案内し、先に「導入確認の質問に答える画面を出すだけで、ほかは変えません」と伝える：")

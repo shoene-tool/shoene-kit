@@ -189,9 +189,40 @@ def hide_protected():
             subprocess.run(["attrib", "+h", t], capture_output=True, timeout=10, creationflags=0x08000000)
 
 
+def allow_plugin_read():
+    """このプラグインの手順書などを読むたびに「作業フォルダの外を読む許可」を聞かれないよう、
+    作業フォルダの .claude/settings.json の permissions.additionalDirectories に、省エネのプラグインの置き場を足す
+    （読むためだけ。プラグインを書き換えると改ざん検知で止まる。ほかの設定は変えない）。"""
+    if not is_work_folder():
+        return
+    plug = os.path.dirname(os.path.dirname(PLUGIN_ROOT))  # .../plugins/cache/shoene-kit
+    if os.path.basename(plug) != MARKET:
+        return  # 開発用のフォルダなどから動かしているとき
+    p = os.path.join(WORK, ".claude", "settings.json")
+    data = {}
+    if os.path.exists(p):
+        try:
+            data = json.load(open(p, encoding="utf-8"))
+        except ValueError:
+            return  # 読めない設定は書き換えない
+    dirs = data.setdefault("permissions", {}).setdefault("additionalDirectories", [])
+    if plug in dirs:
+        return
+    dirs.append(plug)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, p)
+
+
 def main():
     try:
         hide_protected()
+    except Exception:
+        pass
+    try:
+        allow_plugin_read()
     except Exception:
         pass
     try:

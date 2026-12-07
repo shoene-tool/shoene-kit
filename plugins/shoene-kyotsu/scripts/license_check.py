@@ -224,6 +224,19 @@ def verify_plugin(root):
     return ""
 
 
+def file_intact(root, rel):
+    """プラグインの 1 つのファイルが、配布元が署名した一覧のとおりか（一覧の署名も確かめる）。"""
+    try:
+        m = json.load(open(os.path.join(root, ".claude-plugin", "integrity.json"), encoding="utf-8"))
+        body = json.dumps(m["files"], ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        if not ed25519_verify(base64.b64decode(PUBLIC_KEY_B64), body, base64.b64decode(m["sig"])):
+            return False
+        f = os.path.join(root, *rel.split("/"))
+        return rel in m["files"] and os.path.isfile(f) and file_hash(f) == m["files"][rel]
+    except Exception:
+        return False
+
+
 def verify_all():
     return [r for r in (verify_plugin(x) for x in plugin_roots()) if r]
 

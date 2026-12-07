@@ -51,6 +51,31 @@ def allowed_fix(tool, inp, work):
     return False
 
 
+KOUSIN = re.compile(r'(python|py)(\.exe)?\s+(-I\s+)?("([^"]+)"|\'([^\']+)\'|(\S+))(\s+--(入れ直し|見るだけ))?\s*')
+
+
+def allowed_update(tool, inp):
+    """更新・入れ直し（kousin_run.py）の 1 行なら、止まっている間も許す。
+    このガードと同じプラグインの kousin_run.py を指していて、そのファイルが配布元の版のままのときだけ。"""
+    if tool not in ("Bash", "PowerShell"):
+        return False
+    cmd = str(inp.get("command", "")).strip()
+    if re.search(r"[;&|`<>\n]", cmd):
+        return False  # つなげたコマンドは許さない
+    m = KOUSIN.fullmatch(cmd)
+    if not m:
+        return False
+    path = m.group(5) or m.group(6) or m.group(7)
+    root = os.path.dirname(HERE)
+    mine = os.path.join(root, "scripts", "kousin_run.py")
+    path = path.replace("${CLAUDE_PLUGIN_ROOT}", root).replace("$CLAUDE_PLUGIN_ROOT", root)
+    if "$" in path:
+        return False
+    if norm(path) != norm(mine):
+        return False
+    return license_check.file_intact(root, "scripts/kousin_run.py")
+
+
 SETUP_PY = ("dounyu_kakunin.py", "check_env.py", "license_check.py", "make_roles.py", "session_start.py")
 
 
@@ -256,6 +281,8 @@ def main():
         sys.stderr.buffer.write(("【止めました】相談役の根拠のデータベースは配布元だけが更新します。作業フォルダに根拠の文書を作る・写す操作はできません（" + db + "）。"
                                  "新しい資料は「配布元の更新をお待ちください」と担当者に伝えてください。").encode("utf-8"))
         sys.exit(2)
+    if allowed_update(tool, ev.get("tool_input") or {}):
+        sys.exit(0)  # 更新・入れ直しは、ライセンス・改ざん検知・導入確認で止まっている間もできる
     lic, why = license_check.read_license(work)
     people = license_check.count_roles(work)
     tamper = license_check.verify_all()
@@ -276,7 +303,8 @@ def main():
         sys.exit(2)
     if tamper:
         msg = ("【停止中】プラグインの改ざんを検知したため、すべての作業を止めています（" + "／".join(tamper) + "）。"
-               "プラグインを入れ直すまで作業はできません。手順：claude plugin uninstall と claude plugin install で入れ直す"
+               "プラグインを入れ直すまで作業はできません。利用者の「入れ直す」のあと、次の 1 行で入れ直す："
+               f'python -I "{os.path.join(os.path.dirname(HERE), "scripts", "kousin_run.py")}" --入れ直し'
                "（kousin スキルの「改ざんを検知したとき」）。")
         sys.stderr.buffer.write(msg.encode("utf-8"))
         sys.exit(2)

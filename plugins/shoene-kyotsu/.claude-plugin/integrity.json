@@ -1,19 +1,20 @@
 {
  "plugin": "shoene-kyotsu",
- "version": "1.4.3",
+ "version": "1.5.0",
  "files": {
   ".claude-plugin/icon.png": "945de6037a7510d31afdba4abda88572e77d9ea0dfc146edb0db3bc059324522",
-  ".claude-plugin/plugin.json": "a052a19387af8523b32fd104076d1a4c61183d436efdafe4639ceb1486dc377d",
+  ".claude-plugin/plugin.json": "810a91c390a71841b6288bff465b45d8f5ef99aa5c36f443af418e3c00fe9c0e",
   "hooks/hooks.json": "93ca74f4035aa77b774eca5f90865df976b4e406e497ec1e826b51670655c9d2",
   "scripts/case_folder.py": "c6370dcf218e47db71018f002d730d992bbf692a29e1cbd437710ab27db01ddc",
   "scripts/dounyu_kakunin.py": "f9a1178a9cca113fe5356eeb04b4d230b9d9ed3ccce958532dd833fa5c4c6d06",
   "scripts/hyoujimei.py": "ed80b4e2a8347b05d7071e416c7a58cc10ebaaf535446fdcf9265350f96acd29",
   "scripts/kaizen.py": "0aafba118c15570170664415d999d3ec6f36f7b0295b1e4c748f8e367d0ed97b",
   "scripts/konkyo.py": "160d1295cc09bd9ac9a94b383661215251c63cdf78e21ba8629740010b433338",
-  "scripts/license_check.py": "f877976fc63830897df7d368500f979e1017ae81dac4b908dd5a77f8d838d3a3",
-  "scripts/license_guard.py": "93a1618b7621b1ebeb2837a6020eb22e15c14e328deb878f2d8932d193986e48",
+  "scripts/kousin_run.py": "b3bbd3e05a4452056a2cc9b96e89a2c3cbcdc5b0e4184292a548e128908ea017",
+  "scripts/license_check.py": "a835cbf36c7983cef9cc029c4c74a7a53346ee4c6cb9eb55f9c670f690814ab8",
+  "scripts/license_guard.py": "2581c38d4dd9f82b26fe8826ad916e92e1da10c5037defb6ace76b8d4d65739b",
   "scripts/saishin_zumen.py": "19953fc4d8948ed18478e27b5c762f23db430c394562a989d3f3819297f63d90",
-  "scripts/session_start.py": "41d64cb8994b25a4afb9577709bd3f21788cc2f93b261a2b9fc7e61d66cd994b",
+  "scripts/session_start.py": "941400129a1c372dfb47a56640135f45cbb182bf70f8dfbd96d8df6c37dfce31",
   "skills/hiroi-zumen/SKILL.md": "483ff1305f1f3b4b1e33306ddf523e20ae0709a18c97b092d68c75e432254f91",
   "skills/hiroi-zumen/references/01_拾い図の作り方.md": "2fb7bc7d878f2adcc61e57c5f79fcdee9893f887566195a6ca59135aae8485d5",
   "skills/hiroi-zumen/references/02_拾い方の決まりと根拠.md": "d61ff77798f82a103ac161942c8969caf0464c7b553186d141201028e4ba879e",
@@ -42,7 +43,7 @@
   "skills/keikakusho/事務所情報_例.yaml": "78f773a4b4bcfda15fcee99cf8c4f8431258d5797748e23434f9c37670876537",
   "skills/keikakusho/様式台帳.yaml": "d5bc3b98487d064475e2f54faab017e2438b17c36f767ff54f1f2274e2fd95fd",
   "skills/keikakusho/計画書入力_例.yaml": "a2f8ea1909101e6d82da4f1e986ce0cdfee3125265e9ef6852d0dbb14db47863",
-  "skills/kousin/SKILL.md": "2d148dd813b6103b6f49e1058e6a9cae0e482cb6ba2ae20e11383de53a468325",
+  "skills/kousin/SKILL.md": "7b993037e0eb969eb37977f3dde2ada6a49322fa2c0205fbb1fa77233c9af06a",
   "skills/mail-sakusei/SKILL.md": "27f95dc8b53022e7d0a80ab0a22f4cc4f1bf421203dda9a3198f365b2ea9eb00",
   "skills/shoene-kihon/SKILL.md": "2dd9d5d7481a180e036d23e650b31750e77d7418d8adf974d3d0d1e35c6bcb81",
   "skills/shoene-kihon/references/段の順番と根拠資料.md": "8c66068da7295699691b78cd3ccf6de65c6d822c5bb3af0a3ab98dde3be63254",
@@ -51,7 +52,7 @@
   "skills/shoene-setup/references/コマンドの案内.md": "2a66b3028c2579bd97683fdfe907732c1aace6e985de3a05f636da7b6b02d001",
   "skills/shoene-setup/references/必要な道具と入れ方.md": "905af7a9dfb27529cbd0f07b2f50758b4fc7bc6acbce1af2cf7f5bcd76792351",
   "skills/shoene-setup/scripts/make_roles.py": "c549c6648f5cd650d1122def15c86da33fab3c8b1d60ee0b452d9779fb137886",
-  "skills/shoene-setup/templates/CLAUDE.md": "108426f1f8163bdd044a754e96090c2f33c8dd14d61558e1a13a6a85b72a3a8d",
+  "skills/shoene-setup/templates/CLAUDE.md": "f4dc9623f93b6c6bdf2d73bfb332b79dc5be7bb47064e512dc806dd84985c6ed",
   "skills/shoene-setup/templates/WEBプロ操作メモ.md": "33451f760c4091a8efc3594f8542ef305db2866a6ac01bb7fec197ecaed27297",
   "skills/shoene-setup/templates/使用量記録.md": "9a8407b4169d47d63e7ecee98c8b33d97f5e1c88a06e30fc37e799d1d47f7fee",
   "skills/shoene-setup/templates/学びメモ.md": "d6d5bd48e233f08a9ef0b2a691db4a5962142351d36a93c70105dc6bbee8c3b6",
@@ -60,5 +61,5 @@
   "skills/uketsuke/SKILL.md": "fbef6f39ea829f56d8cca5c8143af724ed18ce5949255e189221ab3543a859a5",
   "skills/webpro-sousa/SKILL.md": "5bf901fc4729453f253c47ed2a9343455d39c05ef8d1166124faffc9ec110c69"
  },
- "sig": "UWHtAcYJPjCPpRhOhxHWtkjiXSPQMzWf6FPSBQ9SCQurz5AzRWnISrRz3UovLZNYoYux7aGkSQboJT91gG1sCg=="
+ "sig": "gyKfyP/1gh9S6GUdNFj91p7617NGWYM8EBEfkcQL1ItO0xdrEv/OTkXXpNn+9VtkHEyuczC2Qux1cmPUMkHGDw=="
 }

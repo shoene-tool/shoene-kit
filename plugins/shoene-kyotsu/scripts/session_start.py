@@ -123,7 +123,11 @@ def update_part():
         log = subprocess.run(git + ["show", f"{ref}:更新履歴.md"], capture_output=True, timeout=10).stdout.decode("utf-8", "replace")
         head = "\n".join(log.splitlines()[:15])
         say("【更新のお知らせ】省エネのプラグインに新しい版がある：" + "、".join(news) + "。\n"
-            "最初の返事で利用者に「新しい版があります。更新しますか？」と聞く。はいなら kousin スキルの手順で更新する。\n"
+            "最初の返事で、選択肢のポップアップ（AskUserQuestion）で「新しい版があります。更新しますか？」と聞く"
+            "（ボタンは「更新する」「あとで」。説明に、変わることを更新履歴から 1〜2 行で）。"
+            "「更新する」なら、ほかの作業の前に次の 1 行を実行する（これだけで配布所の最新を読み、入っている省エネのプラグインを全部新しくする）：\n"
+            f'python -I "{os.path.join(HERE, "kousin_run.py")}"\n'
+            "終わったら「Claude のアプリを閉じて開き直してください」と伝える。「あとで」なら、そのまま作業してよい。\n"
             "更新履歴（先頭）:\n" + head)
 
 

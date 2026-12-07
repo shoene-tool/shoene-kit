@@ -1,12 +1,16 @@
 # -*- coding: utf-8 -*-
-"""国の様式（国土交通省の公開ページ）を、決まりを守って落とし、書き込み用の .docx に写す。
+"""国の様式（国土交通省の公開ページ）と、審査機関の様式（台帳で確かめた公式ページ）を、決まりを守って落とす。
 
 使い方:
   python -I yoshiki_get.py [--作業 <作業フォルダ>] [--様式 計画書_別記様式第一]
     → 省エネ設定/様式/国/<取得日>/ に、元のファイル・書き込み用のファイル・取得記録_<様式>.json を置く。
+  python -I yoshiki_get.py --機関 <名前の一部か登録番号> --一覧
+    → その機関の公式ページと、台帳にある様式を出す（落とさない）。
+  python -I yoshiki_get.py --機関 <名前の一部か登録番号> [--様式 計画書]
+    → 省エネ設定/様式/機関/<機関名>/<取得日>/ に置く。台帳は 事務所の台帳（省エネ設定/様式台帳.yaml）→ 配布元の台帳 の順に見る。
 
 守り（設計案 4 章）:
-  - https で、台帳の「許すドメイン」（国土交通省）からだけ。リダイレクトで別のドメインに行ったら止める。
+  - https で、台帳の「許すドメイン」（国土交通省、またはその機関の公式サイト）からだけ。リダイレクトで別のドメインに行ったら止める。
   - 種類は .doc／.docx／.xls／.xlsx／.pdf だけ。大きさは 20MB まで。マクロ入り（.docm・.xlsm・中に VBA があるもの）は落とさない・保存しない。
   - 指紋（SHA-256）が台帳と違えば「版が変わったかも」と知らせる（書き込みの前に kaku_docx.py が見出しを照らす）。
   - .doc は Word でマクロを止めたまま開き（読むだけ）、.docx に写す。Word が無ければ止まる。
@@ -16,6 +20,7 @@ import datetime
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import urllib.parse
@@ -103,11 +108,113 @@ def to_docx(src, dst):
         raise RuntimeError("Word で .docx に写せなかった（Word が入っているか確かめる）：" + err)
 
 
+def _norm(s):
+    s = str(s).translate(str.maketrans("０１２３４５６７８９（）", "0123456789()"))
+    return re.sub(r"\s|\(株\)|株式会社|一般財団法人|一般社団法人|公益財団法人", "", s)
+
+
+def institutions(work):
+    """事務所の台帳（省エネ設定/様式台帳.yaml）の機関を先に、配布元の台帳の機関をあとに並べる（同じ名前は事務所が勝つ）。"""
+    out, seen = [], set()
+    office = os.path.join(work, "省エネ設定", "様式台帳.yaml")
+    for path, who in ((office, "事務所の台帳"), (LEDGER, "配布元の台帳")):
+        if not os.path.exists(path):
+            continue
+        for e in (konkyo.load_yaml(path) or {}).get("審査機関") or []:
+            if not isinstance(e, dict) or not e.get("名前") or _norm(e["名前"]) in seen:
+                continue
+            seen.add(_norm(e["名前"]))
+            out.append(dict(e, 台帳=who))
+    return out
+
+
+def find_institution(work, q):
+    """名前の一部か、登録番号（例「25」「国土交通大臣 25」）で機関を探す。1 つに決まらなければ候補を返す。"""
+    qn = _norm(q)
+    lst = institutions(work)
+    num = re.fullmatch(r"(?:国土交通大臣)?(\d+)", qn)
+    if num:
+        hit = [e for e in lst if re.search(r"(\d+)$", _norm(e.get("登録", ""))) and
+               re.search(r"(\d+)$", _norm(e.get("登録", ""))).group(1) == num.group(1) and "国土交通大臣" in str(e.get("登録", ""))]
+    else:
+        hit = [e for e in lst if qn and qn in _norm(e["名前"])]
+        exact = [e for e in hit if _norm(e["名前"]) == qn]
+        hit = exact or hit
+    return hit
+
+
+def save(work, item, data, ext, sub, want, page):
+    day = datetime.date.today().isoformat()
+    out = os.path.join(work, "省エネ設定", "様式", *sub, day)
+    os.makedirs(out, exist_ok=True)
+    orig = os.path.join(out, "元_" + os.path.basename(urllib.parse.unquote(urllib.parse.urlparse(item["URL"]).path)))
+    with open(orig, "wb") as f:
+        f.write(data)
+    sha = hashlib.sha256(data).hexdigest()
+    dst = os.path.join(out, item["書き込み用の名前"])
+    want_ext = os.path.splitext(dst)[1].lower()
+    if ext == want_ext:
+        with open(dst, "wb") as f:
+            f.write(data)
+    elif ext == ".doc" and want_ext == ".docx":
+        to_docx(orig, dst)
+    else:
+        sys.exit(f"{ext} を {want_ext} に写す方法がまだ無い（台帳の「書き込み用の名前」を確かめる）。")
+    fp = item.get("指紋") or ""
+    rec = {"様式": want, "URL": item["URL"], "公式ページ": page, "取得日": day, "指紋": sha,
+           "大きさ": len(data), "台帳の指紋と同じ": (sha == fp) if fp else None, "書き込み用": os.path.basename(dst)}
+    with open(os.path.join(out, f"取得記録_{want}.json"), "w", encoding="utf-8", newline="\n") as f:
+        json.dump(rec, f, ensure_ascii=False, indent=1)
+    return dst, sha, fp
+
+
+def main_institution(args, work):
+    q = args[args.index("--機関") + 1]
+    hit = find_institution(work, q)
+    if not hit:
+        sys.exit(f"台帳に無い機関：{q}\n→ 担当の方に機関の公式ページを確かめてもらい、作業フォルダの 省エネ設定/様式台帳.yaml に書く（SKILL.md 6）。")
+    if len(hit) > 1:
+        sys.exit("機関が 1 つに決まらない。どれかを名前か登録番号で指す：\n" + "\n".join(f"  - {e['名前']}（{e.get('登録', '')}）" for e in hit))
+    e = hit[0]
+    forms = e.get("様式") or {}
+    page = e.get("公式ページ") or ""
+    if "--一覧" in args or not forms:
+        print(f"{e['名前']}（{e.get('登録', '')}・{e['台帳']}）")
+        print(f"  公式ページ：{page or '（台帳に無い）'}")
+        for k, v in forms.items():
+            print(f"  - {k}：{v.get('URL')}" + ("" if v.get("指紋") else "（配布元はまだ中身を開いていない）"))
+        if e.get("メモ"):
+            print(f"  メモ：{e['メモ']}")
+        if not forms:
+            sys.exit("この機関の様式は、このプログラムでは落とさない（台帳に様式が無い）。計画書は国の様式で作るか、担当の方に公式ページから落としてもらう。")
+        return
+    want = args[args.index("--様式") + 1] if "--様式" in args else "計画書"
+    item = forms.get(want)
+    if not item:
+        sys.exit(f"{e['名前']} の台帳に無い様式：{want}（{'・'.join(forms)}）")
+    doms = e.get("許すドメイン") or []
+    if not doms:
+        sys.exit("台帳に「許すドメイン」が無いので落とさない。")
+    try:
+        data, ext = fetch(item["URL"], doms)
+    except Exception as ex:
+        sys.exit(f"落とせなかった：{ex}\n→ 公式ページ（{page}）を担当の方に開いてもらい、様式の場所が変わっていないか確かめる。")
+    name = re.sub(r'[\\/:*?"<>|]', "_", e["名前"])
+    dst, sha, fp = save(work, item, data, ext, ("機関", name), want, page)
+    print(f"{e['名前']} の様式（{want}）を落とした：{dst}")
+    if not fp:
+        print("【配布元が中身を開いていない様式】書き込む前に見出しを照らし、合わない欄は確認事項にする。")
+    elif sha != fp:
+        print("【版が変わったかも】配布元が確かめた版と指紋が違う。書き込みのときに見出しを照らし、合わない欄は確認事項にする。配布元にも知らせる。")
+
+
 def main():
     args = sys.argv[1:]
     if "-h" in args or "--help" in args:
         sys.exit(__doc__)
     work = os.path.abspath(args[args.index("--作業") + 1]) if "--作業" in args else konkyo.work_dir()
+    if "--機関" in args:
+        return main_institution(args, work)
     want = args[args.index("--様式") + 1] if "--様式" in args else "計画書_別記様式第一"
     led = konkyo.load_yaml(LEDGER)["国"]
     item = led["様式"].get(want)

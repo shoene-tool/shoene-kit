@@ -72,12 +72,27 @@ def case_name(case):
 
 
 # ---- 入力を読む ----
-def load_yaml(p):
+def _yaml():
     try:
         import yaml
+        return yaml
+    except ImportError:  # 部品が利用者ごとの場所にあると -I では読まれないので、そこも見る
+        import site
+        p = site.getusersitepackages()
+        if p not in sys.path:
+            sys.path.append(p)
+        try:
+            import yaml
+            return yaml
+        except ImportError:
+            return None
+
+
+def load_yaml(p):
+    yaml = _yaml()
+    if yaml:
         return yaml.safe_load(open(p, encoding="utf-8")) or {}
-    except ImportError:
-        return json.load(open(p, encoding="utf-8"))
+    return json.load(open(p, encoding="utf-8"))
 
 
 def label(node, key):

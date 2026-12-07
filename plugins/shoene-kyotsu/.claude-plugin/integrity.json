@@ -1,15 +1,15 @@
 {
  "plugin": "shoene-kyotsu",
- "version": "1.1.0",
+ "version": "1.2.0",
  "files": {
   ".claude-plugin/icon.png": "945de6037a7510d31afdba4abda88572e77d9ea0dfc146edb0db3bc059324522",
-  ".claude-plugin/plugin.json": "8eb8fe574b4a6f72c1800010c8c1025f872e85995303f67a6852aabc000f2f89",
+  ".claude-plugin/plugin.json": "80118b1ad0c83d33a869b44eb9cea35408e95981d85f44da37f27008934be982",
   "hooks/hooks.json": "93ca74f4035aa77b774eca5f90865df976b4e406e497ec1e826b51670655c9d2",
   "scripts/case_folder.py": "c6370dcf218e47db71018f002d730d992bbf692a29e1cbd437710ab27db01ddc",
   "scripts/dounyu_kakunin.py": "d022609101b8632a1ab90bcbb61fb659d1f910d3c75e52e964c4123a201a7ad6",
   "scripts/hyoujimei.py": "ed80b4e2a8347b05d7071e416c7a58cc10ebaaf535446fdcf9265350f96acd29",
   "scripts/kaizen.py": "0aafba118c15570170664415d999d3ec6f36f7b0295b1e4c748f8e367d0ed97b",
-  "scripts/konkyo.py": "247dc2922132dcfa0161b4dd309d10a22a935f5b51df2463762d3673d97623cf",
+  "scripts/konkyo.py": "e71a34e8abd53fe4d227c754f05d9bb1bfc911cf9226155895689cf5d3d8ed0c",
   "scripts/license_check.py": "d3aabe8b57ac78cdad9d7df012ed4541057086671b2f59d03be495326629327b",
   "scripts/license_guard.py": "4c910c4bc33a1a93a3d03f33a37b4682dfd2be0d5bc4530c96d68cb7a8183968",
   "scripts/session_start.py": "82bf5881f080a9e03490fcc0bd57cfaba64c72520f78b24c869dc2338b8890b6",
@@ -30,13 +30,14 @@
   "skills/hiroi-zumen/scripts/make_hiroi_template.py": "e6d88c42c04cf422eb68164e094ffeb73f831af1e9ee1340323906acaf65be2b",
   "skills/hiroi-zumen/scripts/survey_pdf.py": "e0e35389ed784c703e3176808545e440f610254e08a25fe4d60af7daadbbe7db",
   "skills/hiroi-zumen/scripts/集計表入力_例.yaml": "ea6d532b7c04e36cc38fff57fcdef94ff3a108a6e536db1553475b8cac926ac3",
-  "skills/keikakusho/SKILL.md": "c5625681df1d1011d2931c5c6ee68b1229341d0acdd134adc44c907d71f81c11",
+  "skills/keikakusho/SKILL.md": "505cdec47d6dc1a992fe5352f6ada43e7428d0d39bbc6b8029c3dd233175e227",
   "skills/keikakusho/scripts/kaku_docx.py": "0d6a358522e0389f4c30ceb9815aa3f1edb149ed224e9de0008f271a334907e4",
   "skills/keikakusho/scripts/kaku_xlsx.py": "a5c4985e8ddc8839232984aa069a2c53017e325d8e32c3653cf91b60831aad9c",
   "skills/keikakusho/scripts/naiyou.py": "58b6ec8e3025f98e3bde538098acbcf5e1793ce95b6b45386a591e8f7c129896",
-  "skills/keikakusho/scripts/yoshiki_get.py": "a3000ca49e7d89ee66d98820921280f358741e5d3bda8acbe1a1cf5bfd6256bb",
+  "skills/keikakusho/scripts/setsumei_xlsx.py": "9ff7e993f0f699e50716e89fb599f23c5bf6df410564904e0a8280e7457ad1bf",
+  "skills/keikakusho/scripts/yoshiki_get.py": "03641b8a116724be8b96cb2d4597cae4b37356f6d3bcb798eae91fd3974884d9",
   "skills/keikakusho/事務所情報_例.yaml": "78f773a4b4bcfda15fcee99cf8c4f8431258d5797748e23434f9c37670876537",
-  "skills/keikakusho/様式台帳.yaml": "9a8bce4bde6faacd8dd92e82aee3d80376a41795e8cea06106dcdcccaa4e6fef",
+  "skills/keikakusho/様式台帳.yaml": "b9ebb46ebce615d6d665eb54565b78c22a5d8542b93d6a650ee3a663fd125895",
   "skills/keikakusho/計画書入力_例.yaml": "a2f8ea1909101e6d82da4f1e986ce0cdfee3125265e9ef6852d0dbb14db47863",
   "skills/kousin/SKILL.md": "36bce1da5c9f256b13ba83e226c774ef2f4f42a86dc4052faebeaa2b223ecc2a",
   "skills/mail-sakusei/SKILL.md": "16f910dc63d1e4713be177f74aa1e7a75bc5d7fee6adae37563d6bee87a99065",
@@ -56,5 +57,5 @@
   "skills/uketsuke/SKILL.md": "fbef6f39ea829f56d8cca5c8143af724ed18ce5949255e189221ab3543a859a5",
   "skills/webpro-sousa/SKILL.md": "5bf901fc4729453f253c47ed2a9343455d39c05ef8d1166124faffc9ec110c69"
  },
- "sig": "NT+LXVaiXFAAE+FOFmUBONffbPAWM9Bm8KIOM+qMf3B0dtStgJ1yVIAXd/QuEk2N7zXP4aX6tbZpKekOsB5LDw=="
+ "sig": "IMNX1vK3EuAs/fnQWKWrQPtjHR5SNPzpF+uoJ0LQ6OlIKqekO0qqZ4UWncq+MdRrBrYfGaoZT+rvR401eM3VCw=="
 }

@@ -15,3 +15,496 @@
       書き込み用の名前: 集約様式_第四面第五面.xlsx
       確かめた日: 2026-12-07
       指紋: 564d74d3bbc4291f681bda293955027c47ff6275cca081b1e4f1539a658dbe5e
+    変更計画書_別記様式第二:
+      URL: https://www.mlit.go.jp/common/001845045.doc
+      書き込み用の名前: 変更計画書_別記様式第二.docx
+      確かめた日: 2026-12-07
+      指紋: 7df2207a8fcbe87acbf8e107cb571f339c1d559edda03f5e9aed12a2418f223a
+    軽微な変更説明書_住宅_仕様基準:
+      URL: https://www.mlit.go.jp/common/001857022.docx
+      書き込み用の名前: 軽微な変更説明書_住宅_仕様基準.docx
+      確かめた日: 2026-12-07
+      指紋: 4d6d5af213fec944f67e812352a5b743c9ac408214cdf49726b8dfed56339476
+    軽微な変更説明書_住宅_標準計算:
+      URL: https://www.mlit.go.jp/common/001857020.docx
+      書き込み用の名前: 軽微な変更説明書_住宅_標準計算.docx
+      確かめた日: 2026-12-07
+      指紋: e7c1c29251f7dfc9a164e1e8ff0f7f087084cda4af3b44b4a1430b9ed8d93dfe
+    軽微な変更説明書_非住宅:
+      URL: https://www.mlit.go.jp/common/001857021.docx
+      書き込み用の名前: 軽微な変更説明書_非住宅.docx
+      確かめた日: 2026-12-07
+      指紋: 1d3cb5eff744fb20ca6d927a8a24be3e006f0e920fd8492b338c9a7f9947deab
+    軽微変更該当証明申請書:
+      URL: https://www.mlit.go.jp/common/001857023.docx
+      書き込み用の名前: 軽微変更該当証明申請書.docx
+      確かめた日: 2026-12-07
+      指紋: 81c6ec81d653287f87e04a22bfbfd9f09aed9fd9cc3c9e60a29023c69d60d77b
+
+# 審査機関（国土交通大臣登録の登録建築物エネルギー消費性能判定機関。2 以上の地方整備局の区域で判定を行う機関の全部）
+# 出どころ：
+#   - 機関の一覧：国土交通省「建築物のエネルギー消費性能の向上等に関する法律における登録機関（令和８年２月２５日現在）」
+#     https://www.mlit.go.jp/jutakukentiku/house/08.html の「登録機関一覧」
+#   - 公式サイト：住宅性能評価・表示協会の「省エネ適合性判定 窓口の所在地で検索」に載る各機関の連絡先から
+#   - 公式ページ・様式：各機関の公式ページで配布元が確かめた（2026-12-07）
+# 指紋は、配布元が中身を開いて確かめた様式だけに入れる（空のものは、落としたあとに見出しを照らす）。
+# 機関の様式は版が変わりやすい。使う事務所は、初めての機関なら公式ページを担当の方に確かめてもらう（SKILL.md 6）。
+# ここに無い機関（地方整備局長登録など）は、事務所の台帳（省エネ設定/様式台帳.yaml）に同じ形で書く。
+審査機関:
+  - 名前: （株）都市居住評価センター
+    登録: 国土交通大臣 1
+    公式ページ: ''
+    許すドメイン: []
+    様式: {}
+    メモ: 公式サイト（uhec.co.jp）は中身がプログラムで出る作りで、様式の場所を配布元で確かめられなかった
+  - 名前: 一般財団法人ベターリビング
+    登録: 国土交通大臣 2
+    公式ページ: 'https://www.cbl.or.jp/standard/shoene_tekihan/hantei'
+    許すドメイン: [cbl.or.jp]
+    様式: {}
+    確かめた日: 2026-12-07
+    メモ: 申請書はマクロ入り（.xlsm）なので、このツールでは落とさない
+  - 名前: 日本建物評価機構（株）
+    登録: 国土交通大臣 3
+    公式ページ: 'http://jbao.co.jp/download.html'
+    許すドメイン: [jbao.co.jp]
+    様式: {}
+    確かめた日: 2026-12-07
+    メモ: 様式（計画書 xlsx・設計内容説明書 xlsx）は https で配られていないので、自動では落とさない（担当の方が公式ページから落とす）
+  - 名前: 日本ＥＲＩ（株）
+    登録: 国土交通大臣 4
+    公式ページ: 'https://www.j-eri.co.jp/'
+    許すドメイン: [j-eri.co.jp]
+    様式: {}
+    確かめた日: 2026-12-07
+    メモ: 省エネ適判審査申込書（支店ごと）だけ見つかった。計画書は国の様式で出す
+  - 名前: 一般財団法人日本建築センター
+    登録: 国土交通大臣 5
+    公式ページ: 'https://www.bcj.or.jp/assessment/e-judgement/'
+    許すドメイン: [bcj.or.jp]
+    様式: {}
+    確かめた日: 2026-12-07
+    メモ: 様式のリンクは見つからなかった（電子申請の案内だけ）。国の様式で出す
+  - 名前: （株）東京建築検査機構
+    登録: 国土交通大臣 6
+    公式ページ: 'https://www.tokyo-btc.com/hyouka/ecotekihan/application'
+    許すドメイン: [tokyo-btc.com]
+    様式:
+      計画書:
+        URL: 'https://www.tokyo-btc.com/wp-content/uploads/2025/03/001_keikakusho2608.xlsx'
+        書き込み用の名前: 計画書.xlsx
+        確かめた日: 2026-12-07
+        指紋: ''
+      設計内容説明書:
+        URL: 'https://www.tokyo-btc.com/wp-content/uploads/2025/03/003_sekkeinaiyousetsumeisho2504.xls'
+        書き込み用の名前: 設計内容説明書.xls
+        確かめた日: 2026-12-07
+        指紋: ''
+    確かめた日: 2026-12-07
+  - 名前: （株）Ｊ建築検査センター
+    登録: 国土交通大臣 7
+    公式ページ: 'https://www.jaic-co.com/service/syouene/'
+    許すドメイン: [jaic-co.com]
+    様式:
+      計画書:
+        URL: 'https://www.jaic-co.com/wp-content/uploads/2025/02/B03-%E5%BB%BA%E7%AF%89%E7%89%A9%E3%82%A8%E3%83%8D%E3%83%AB%E3%82%AE%E3%83%BC%E6%B6%88%E8%B2%BB%E6%80%A7%E8%83%BD%E8%A8%88%E7%94%BB%E6%9B%B8_2025%E5%B9%B44%E6%9C%881%E6%97%A5%E4%BB%A5%E9%99%8D.xlsx'
+        書き込み用の名前: 計画書.xlsx
+        確かめた日: 2026-12-07
+        指紋: ''
+      設計内容説明書_住宅:
+        URL: 'https://www.jaic-co.com/wp-content/uploads/2025/03/B05-%E5%BB%BA%E7%AF%89%E7%89%A9%E3%82%A8%E3%83%8D%E3%83%AB%E3%82%AE%E3%83%BC%E6%B6%88%E8%B2%BB%E6%80%A7%E8%83%BD%E8%A8%AD%E8%A8%88%E5%86%85%E5%AE%B9%E8%AA%AC%E6%98%8E%E6%9B%B8%E3%80%90%E4%BD%8F%E5%AE%85%E3%83%BB%E8%A4%87%E5%90%88%E5%BB%BA%E7%AF%89%E7%89%A9%E3%81%AE%E4%BD%8F%E5%AE%85%E9%83%A8%E5%88%86%E3%80%91_2025%E5%B9%B44%E6%9C%881%E6%97%A5%E4%BB%A5%E9%99%8D.xlsx'
+        書き込み用の名前: 設計内容説明書_住宅.xlsx
+        確かめた日: 2026-12-07
+        指紋: ''
+      設計内容説明書_非住宅:
+        URL: 'https://www.jaic-co.com/wp-content/uploads/2025/03/B05-%E5%BB%BA%E7%AF%89%E7%89%A9%E3%82%A8%E3%83%8D%E3%83%AB%E3%82%AE%E3%83%BC%E6%B6%88%E8%B2%BB%E6%80%A7%E8%83%BD%E8%A8%AD%E8%A8%88%E5%86%85%E5%AE%B9%E8%AA%AC%E6%98%8E%E6%9B%B8%E3%80%90%E9%9D%9E%E4%BD%8F%E5%AE%85%E5%BB%BA%E7%AF%89%E7%89%A9%E3%83%BB%E8%A4%87%E5%90%88%E5%BB%BA%E7%AF%89%E7%89%A9%E3%81%AE%E9%9D%9E%E4%BD%8F%E5%AE%85%E9%83%A8%E5%88%86%E3%80%91_2025%E5%B9%B44%E6%9C%881%E6%97%A5%E4%BB%A5%E9%99%8D.xlsx'
+        書き込み用の名前: 設計内容説明書_非住宅.xlsx
+        確かめた日: 2026-12-07
+        指紋: ''
+    確かめた日: 2026-12-07
+  - 名前: ハウスプラス住宅保証（株）
+    登録: 国土交通大臣 8
+    公式ページ: 'https://www.houseplus.co.jp/cms/index.php/download/category/22'
+    許すドメイン: [houseplus.co.jp]
+    様式:
+      計画書:
+        URL: 'https://www.houseplus.co.jp/cms/uploads/13738_17476_11153_14174_hpk-d109-tekihan-shinseisyo_18_2.xls'
+        書き込み用の名前: 計画書.xls
+        確かめた日: 2026-12-07
+        指紋: ''
+      計画書_その2:
+        URL: 'https://www.houseplus.co.jp/cms/uploads/13739_17477_11154_14175_hpk-d110-tekihan-shinseisyo_18_3.xls'
+        書き込み用の名前: 計画書_その2.xls
+        確かめた日: 2026-12-07
+        指紋: ''
+    確かめた日: 2026-12-07
+    メモ: 適判の申請書が 2 種ある（使い分けは公式ページで確かめる）。設計内容説明書は見つからなかった
+  - 名前: 一般財団法人住宅金融普及協会
+    登録: 国土交通大臣 9
+    公式ページ: 'https://www.sumai-info.com/examination/energy_consumpt_judgement_documents.html'
+    許すドメイン: [sumai-info.com]
+    様式:
+      計画書:
+        URL: 'https://www.sumai-info.com/wp-content/uploads/2025/03/energy_consumpt_judgement_1_2_202504.doc'
+        書き込み用の名前: 計画書.docx
+        確かめた日: 2026-12-07
+        指紋: ''
+      計画書_集約版:
+        URL: 'https://www.sumai-info.com/wp-content/uploads/2025/06/energy_consumpt_judgement_1_3_202507.xlsx'
+        書き込み用の名前: 計画書_集約版.xlsx
+        確かめた日: 2026-12-07
+        指紋: ''
+      設計内容説明書:
+        URL: 'https://www.sumai-info.com/wp-content/uploads/2025/06/energy_consumpt_judgement_1_4_202506.xlsx'
+        書き込み用の名前: 設計内容説明書.xlsx
+        確かめた日: 2026-12-07
+        指紋: ''
+    確かめた日: 2026-12-07
+  - 名前: 一般財団法人日本建築総合試験所
+    登録: 国土交通大臣 10
+    公式ページ: 'https://www.gbrc.or.jp/confirm_inspection/tekihan/'
+    許すドメイン: [gbrc.or.jp]
+    様式:
+      計画書:
+        URL: 'https://www.gbrc.or.jp/assets/documents/center/1-1-1_shoene_keikakusyo.doc'
+        書き込み用の名前: 計画書.docx
+        確かめた日: 2026-12-07
+        指紋: ''
+    確かめた日: 2026-12-07
+    メモ: 設計内容説明書は見つからなかった
+  - 名前: （株）西日本住宅評価センター
+    登録: 国土交通大臣 11
+    公式ページ: 'https://www.whec.co.jp/download/'
+    許すドメイン: [whec.co.jp]
+    様式:
+      計画書:
+        URL: 'https://www.whec.co.jp/wp-cms/wp-content/uploads/2026/03/shouene_keikakusyo20250612.xlsx'
+        書き込み用の名前: 計画書.xlsx
+        確かめた日: 2026-12-07
+        指紋: ''
+      計画書_集約版:
+        URL: 'https://www.whec.co.jp/wp-cms/wp-content/uploads/2026/03/shouene_syuyakusyosiki.xlsx'
+        書き込み用の名前: 計画書_集約版.xlsx
+        確かめた日: 2026-12-07
+        指紋: ''
+      設計内容説明書:
+        URL: 'https://www.whec.co.jp/wp-cms/wp-content/uploads/2025/09/sekkeinaiyo-setsumei20260401.xlsx'
+        書き込み用の名前: 設計内容説明書.xlsx
+        確かめた日: 2026-12-07
+        指紋: ''
+    確かめた日: 2026-12-07
+  - 名前: （株）住宅性能評価センター
+    登録: 国土交通大臣 12
+    公式ページ: ''
+    許すドメイン: []
+    様式: {}
+    メモ: 公式サイトを配布元で決められなかった
+  - 名前: （株）建築構造センター
+    登録: 国土交通大臣 13
+    公式ページ: 'https://www.kozocenter.co.jp/energysave/download/'
+    許すドメイン: [kozocenter.co.jp]
+    様式:
+      設計内容説明書:
+        URL: 'https://www.kozocenter.co.jp/archives/02/kkc_e04_sekkei_20260415.xlsx'
+        書き込み用の名前: 設計内容説明書.xlsx
+        確かめた日: 2026-12-07
+        指紋: ''
+    確かめた日: 2026-12-07
+    メモ: 計画書は ZIP で配られているので、自動では落とさない
+  - 名前: （株）グッド・アイズ建築検査機構
+    登録: 国土交通大臣 14
+    公式ページ: 'https://www.good-eyes.co.jp/download/'
+    許すドメイン: [good-eyes.co.jp]
+    様式:
+      計画書:
+        URL: 'https://www.good-eyes.co.jp/download/images/02eha-shinsei.xlsx'
+        書き込み用の名前: 計画書.xlsx
+        確かめた日: 2026-12-07
+        指紋: ''
+      設計内容説明書_住宅:
+        URL: 'https://www.good-eyes.co.jp/download/images/08kaku-naiyou-setsumei.xlsx'
+        書き込み用の名前: 設計内容説明書_住宅.xlsx
+        確かめた日: 2026-12-07
+        指紋: ''
+    確かめた日: 2026-12-07
+    メモ: 計画書は申請書類一式の Excel。設計内容説明書は住宅（仕様基準）用
+  - 名前: （株）確認サービス
+    登録: 国土交通大臣 15
+    公式ページ: 'https://www.kakunin-s.com/info/dl/'
+    許すドメイン: [kakunin-s.com]
+    様式:
+      計画書:
+        URL: 'https://www.kakunin-s.com/documents/eneteki_keikaku20250618V1.xlsx'
+        書き込み用の名前: 計画書.xlsx
+        確かめた日: 2026-12-07
+        指紋: ''
+      設計内容説明書:
+        URL: 'https://www.kakunin-s.com/documents/%EF%BC%A4%E8%A8%AD%E8%A8%88%E5%86%85%E5%AE%B9%E8%AA%AC%E6%98%8E%E6%9B%B8.xls'
+        書き込み用の名前: 設計内容説明書.xls
+        確かめた日: 2026-12-07
+        指紋: ''
+      設計内容説明書_住宅:
+        URL: 'https://www.kakunin-s.com/documents/eneteki_naiyo_jyutaku20250523V1.xlsx'
+        書き込み用の名前: 設計内容説明書_住宅.xlsx
+        確かめた日: 2026-12-07
+        指紋: ''
+    確かめた日: 2026-12-07
+  - 名前: ビューローベリタスジャパン（株）
+    登録: 国土交通大臣 16
+    公式ページ: 'https://www.bvjc.com/ctc-info-service/form-download/hantei.html'
+    許すドメイン: [bvjc.com]
+    様式:
+      計画書:
+        URL: 'https://www.bvjc.com/ctc-info-service/form-download/files/hantei/BEP002_250403.xls'
+        書き込み用の名前: 計画書.xls
+        確かめた日: 2026-12-07
+        指紋: '13b8a9a1043bddb8b5939a82203f79efd720712fde819d75a04435edda734350'
+      設計内容説明書_非住宅:
+        URL: 'https://www.bvjc.com/ctc-info-service/form-download/files/hantei/BEP004_250305.xlsx'
+        書き込み用の名前: 設計内容説明書_非住宅.xlsx
+        確かめた日: 2026-12-07
+        指紋: '206b0b23348ed77e4d2ff6425102237076bb9ce39ac5c80c23c7d07292deb27f'
+      設計内容説明書_住宅:
+        URL: 'https://www.bvjc.com/ctc-info-service/form-download/files/hantei/BEP013_250327.xlsx'
+        書き込み用の名前: 設計内容説明書_住宅.xlsx
+        確かめた日: 2026-12-07
+        指紋: '77474a37c6248f0419e555ff87fab7a447abb03de244f57bfae55142311bcfcf'
+      設計内容説明書_標準入力法:
+        URL: 'https://www.bvjc.com/ctc-info-service/form-download/files/hantei/BEP012.xlsx?230104'
+        書き込み用の名前: 設計内容説明書_標準入力法.xlsx
+        確かめた日: 2026-12-07
+        指紋: 'f3ff9c3bbb124b5ca491e9073bdaf6883398041db15a44ca9643ea482db8d68e'
+    確かめた日: 2026-12-07
+    メモ: 設計内容説明書の非住宅はモデル建物法用
+  - 名前: 日本建築検査協会（株）
+    登録: 国土交通大臣 17
+    公式ページ: 'https://jcia.co.jp/sinsei/k-sinsei/'
+    許すドメイン: [jcia.co.jp]
+    様式: {}
+    確かめた日: 2026-12-07
+    メモ: 様式は ZIP で配られているので、自動では落とさない
+  - 名前: （株）東日本住宅評価センター
+    登録: 国土交通大臣 18
+    公式ページ: 'https://www.e-hyoka.co.jp/eco/download/'
+    許すドメイン: [e-hyoka.co.jp]
+    様式:
+      計画書:
+        URL: 'https://www.e-hyoka.co.jp/assets/files/eco/download/parts/%E2%91%A0%E8%A8%88%E7%94%BB%E6%9B%B8%28202.2.2%29%20.xls'
+        書き込み用の名前: 計画書.xls
+        確かめた日: 2026-12-07
+        指紋: ''
+      設計内容説明書:
+        URL: 'https://www.e-hyoka.co.jp/assets/files/eco/download/parts/%E2%91%A5%E8%A8%AD%E8%A8%88%E5%86%85%E5%AE%B9%E8%AA%AC%E6%98%8E%E6%9B%B8%282025.10%29.xlsx'
+        書き込み用の名前: 設計内容説明書.xlsx
+        確かめた日: 2026-12-07
+        指紋: ''
+    確かめた日: 2026-12-07
+  - 名前: アウェイ建築評価ネット（株）
+    登録: 国土交通大臣 19
+    公式ページ: 'https://abenj.net/?page_id=6323'
+    許すドメイン: [abenj.net]
+    様式: {}
+    確かめた日: 2026-12-07
+    メモ: 様式はページのボタンから落とす作りで、ファイルの場所が決まっていないので、自動では落とさない
+  - 名前: （株）ジェイ・イー・サポート
+    登録: 国土交通大臣 20
+    公式ページ: 'https://www.jesupport.jp/syoenetekihan/download.html'
+    許すドメイン: [jesupport.jp]
+    様式:
+      計画書:
+        URL: 'https://www.jesupport.jp/syoenetekihan/data/syoenetekihan01.250401.03.xlsx'
+        書き込み用の名前: 計画書.xlsx
+        確かめた日: 2026-12-07
+        指紋: ''
+    確かめた日: 2026-12-07
+    メモ: 計画書・設計内容説明書などが 1 つの Excel（申請者用書式）に入っている
+  - 名前: （株）国際確認検査センター
+    登録: 国土交通大臣 21
+    公式ページ: 'http://www.c-ias.co.jp/download/index.html'
+    許すドメイン: [c-ias.co.jp]
+    様式: {}
+    確かめた日: 2026-12-07
+    メモ: 様式の場所を配布元で確かめられなかった
+  - 名前: （株）ハウスジーメン
+    登録: 国土交通大臣 22
+    公式ページ: 'https://www.house-gmen.com/downloads/es_label/'
+    許すドメイン: [house-gmen.com]
+    様式: {}
+    確かめた日: 2026-12-07
+    メモ: 様式（計画書・設計内容説明書 xlsx）はページのボタンから落とす作りなので、自動では落とさない
+  - 名前: （株）ＧＡＩ建築確認
+    登録: 国土交通大臣 24
+    公式ページ: 'https://www.aic-kk.co.jp/downloads/shoenetekigo/'
+    許すドメイン: [aic-kk.co.jp]
+    様式: {}
+    確かめた日: 2026-12-07
+    メモ: 様式はページのボタンから落とす作りなので、自動では落とさない
+  - 名前: （株）確認検査機構トラスト
+    登録: 国土交通大臣 25
+    公式ページ: 'https://www.oosaka-trust.net/business/energy.html'
+    許すドメイン: [oosaka-trust.net]
+    様式:
+      計画書:
+        URL: 'https://www.oosaka-trust.net/business/pdf/energy/E-01-1-250401.docx'
+        書き込み用の名前: 計画書.docx
+        確かめた日: 2026-12-07
+        指紋: '37e0eafce3ec56d39e3f17e1941d333fdb7fed6f8ef55baf5b9e0d6ef3eaadbb'
+      設計内容説明書_住宅:
+        URL: 'https://www.oosaka-trust.net/business/pdf/energy/E-03-01-250401.xlsx'
+        書き込み用の名前: 設計内容説明書_住宅.xlsx
+        確かめた日: 2026-12-07
+        指紋: 'c91d90eeb7dc5bfdb005ba591e890824d38d13d0fdae1fef73b8a8a4eb941918'
+      設計内容説明書_住宅_共同住宅等:
+        URL: 'https://www.oosaka-trust.net/business/pdf/energy/E-03-2-250401.xlsx'
+        書き込み用の名前: 設計内容説明書_住宅_共同住宅等.xlsx
+        確かめた日: 2026-12-07
+        指紋: '45feed440af359c8653c7dca97e13b3c300d868b1919c5a269bbf847234f16a9'
+      設計内容説明書_非住宅:
+        URL: 'https://www.oosaka-trust.net/business/pdf/energy/E-03-202611.xlsx'
+        書き込み用の名前: 設計内容説明書_非住宅.xlsx
+        確かめた日: 2026-12-07
+        指紋: '65fa1e2abb0ce4fe332442291a054beb0411a13206ead52f1c2cc3c283cd6372'
+    確かめた日: 2026-12-07
+    メモ: 計画書は国の様式と同じ文の Word（kaku_docx.py で書ける）
+  - 名前: 富士建築センター（株）
+    登録: 国土交通大臣 26
+    公式ページ: 'https://fjken.com/format/shoenetekihan/'
+    許すドメイン: [fjken.com]
+    様式: {}
+    確かめた日: 2026-12-07
+    メモ: 様式はページのボタンから落とす作りなので、自動では落とさない
+  - 名前: 一般財団法人静岡県建築住宅まちづくりセンター
+    登録: 国土交通大臣 27
+    公式ページ: 'https://www.shizuoka-kjm.or.jp/syoene/'
+    許すドメイン: [shizuoka-kjm.or.jp]
+    様式: {}
+    確かめた日: 2026-12-07
+    メモ: 見つかったのは軽微な変更説明書だけ。計画書は国の様式で出す
+  - 名前: 日本確認センター（株）
+    登録: 国土交通大臣 28
+    公式ページ: ''
+    許すドメイン: []
+    様式: {}
+    メモ: 公式サイトを配布元で決められなかった
+  - 名前: ERIソリューション（株）
+    登録: 国土交通大臣 29
+    公式ページ: ''
+    許すドメイン: []
+    様式: {}
+    メモ: 公式サイトを配布元で決められなかった
+  - 名前: （株）住宅あんしん保証
+    登録: 国土交通大臣 30
+    公式ページ: 'https://www.j-anshin.co.jp/service/shoenetekihan/'
+    許すドメイン: [j-anshin.co.jp]
+    様式:
+      計画書:
+        URL: 'https://tyouhyou.j-anshin.co.jp/files/1950_39_99.doc'
+        書き込み用の名前: 計画書.docx
+        確かめた日: 2026-12-07
+        指紋: ''
+      設計内容説明書_住宅:
+        URL: 'https://tyouhyou.j-anshin.co.jp/files/1954_39_99.xlsx'
+        書き込み用の名前: 設計内容説明書_住宅.xlsx
+        確かめた日: 2026-12-07
+        指紋: ''
+      設計内容説明書_非住宅:
+        URL: 'https://tyouhyou.j-anshin.co.jp/files/1953_39_99.xlsx'
+        書き込み用の名前: 設計内容説明書_非住宅.xlsx
+        確かめた日: 2026-12-07
+        指紋: ''
+    確かめた日: 2026-12-07
+  - 名前: 関西住宅品質保証（株）
+    登録: 国土交通大臣 31
+    公式ページ: 'https://www.house-quality.co.jp/down-shouene.html'
+    許すドメイン: [house-quality.co.jp]
+    様式:
+      計画書:
+        URL: 'https://www.house-quality.co.jp/file/shouene/shouene01-1.doc'
+        書き込み用の名前: 計画書.docx
+        確かめた日: 2026-12-07
+        指紋: ''
+      設計内容説明書:
+        URL: 'https://www.house-quality.co.jp/file/shouene/shouene05-1.xls'
+        書き込み用の名前: 設計内容説明書.xls
+        確かめた日: 2026-12-07
+        指紋: ''
+    確かめた日: 2026-12-07
+  - 名前: 建築検査機構（株）
+    登録: 国土交通大臣 32
+    公式ページ: 'https://kenchikukensa.com/list-2/'
+    許すドメイン: [kenchikukensa.com]
+    様式:
+      計画書:
+        URL: 'https://kenchikukensa.com/wp-content/uploads/2025/10/syoene_keikakusyo_250401-3-1-6.xlsx'
+        書き込み用の名前: 計画書.xlsx
+        確かめた日: 2026-12-07
+        指紋: ''
+      設計内容説明書_住宅:
+        URL: 'https://kenchikukensa.com/wp-content/uploads/2025/03/syoene_sekkeinaiyousetumei_250401.xlsx'
+        書き込み用の名前: 設計内容説明書_住宅.xlsx
+        確かめた日: 2026-12-07
+        指紋: ''
+      設計内容説明書_非住宅:
+        URL: 'https://kenchikukensa.com/wp-content/uploads/2022/11/shoene_sekkeisetsumei221101.xls'
+        書き込み用の名前: 設計内容説明書_非住宅.xls
+        確かめた日: 2026-12-07
+        指紋: ''
+    確かめた日: 2026-12-07
+  - 名前: （株）評価審査機構
+    登録: 国土交通大臣 33
+    公式ページ: ''
+    許すドメイン: []
+    様式: {}
+    メモ: 公式サイトを配布元で決められなかった
+  - 名前: （株）日本住宅保証検査機構
+    登録: 国土交通大臣 34
+    公式ページ: 'https://www.jio-kensa.co.jp/inspection/savingenergy_conformity/index.html'
+    許すドメイン: [jio-kensa.co.jp]
+    様式:
+      計画書:
+        URL: 'https://www.jio-kensa.co.jp/inspection/savingenergy_conformity/common/excel/keikaku.xlsx'
+        書き込み用の名前: 計画書.xlsx
+        確かめた日: 2026-12-07
+        指紋: 'a2511fd1ebaff5a054eb2c95a9c2f0c983581984c7bbdb2847984982dd04ac39'
+      設計内容説明書:
+        URL: 'https://www.jio-kensa.co.jp/inspection/savingenergy_conformity/common/excel/setsumei.xlsx'
+        書き込み用の名前: 設計内容説明書.xlsx
+        確かめた日: 2026-12-07
+        指紋: '326a91cde882247b349d1d0d556a80cf58a26dd32a1ed391dc6eb002af5fe620'
+    確かめた日: 2026-12-07
+    メモ: 計画書の Excel は「事前相談依頼書」のシートに書くと各面へ式で写る作り
+  - 名前: にほんのいえ評価センター（株）
+    登録: 国土交通大臣 35
+    公式ページ: 'https://www.nihonnoie.co.jp/document.html'
+    許すドメイン: [nihonnoie.co.jp]
+    様式: {}
+    確かめた日: 2026-12-07
+    メモ: 省エネ適判の申請書（Word）だけ見つかった
+  - 名前: （株）サッコウケン
+    登録: 国土交通大臣 36
+    公式ページ: ''
+    許すドメイン: []
+    様式: {}
+    メモ: 公式サイトを配布元で決められなかった
+# --- 地方整備局長登録の機関（担当の方が公式ページを教えてくださったもの）---
+  - 名前: 一般財団法人さいたま住宅検査センター
+    登録: 関東地方整備局長 6
+    公式ページ: 'https://www.sjkc.or.jp/syosikidawn/building-energy'
+    許すドメイン: [sjkc.or.jp]
+    様式:
+      計画書:
+        URL: 'https://www.sjkc.or.jp/wp/wp-content/uploads/2025/03/%E3%80%90%E6%A7%98%E5%BC%8F%E7%AC%AC1%E3%80%91%E8%A8%88%E7%94%BB%E6%9B%B820250401.xlsx'
+        書き込み用の名前: 計画書.xlsx
+        確かめた日: 2026-12-07
+        指紋: 'a4d26f84f6cf8c70fd90a61f5f14068127a299838443c8716e754027b5bf7b04'
+      設計内容説明書_住宅:
+        URL: 'https://www.sjkc.or.jp/wp/wp-content/uploads/2025/03/%E8%A8%AD%E8%A8%88%E5%86%85%E5%AE%B9%E8%AA%AC%E6%98%8E%E6%9B%B8%E4%BD%8F%E5%AE%85_R070401.xlsx'
+        書き込み用の名前: 設計内容説明書_住宅.xlsx
+        確かめた日: 2026-12-07
+        指紋: 'b5660cdaf285bb8e595b293f61940da1e4ee38f3b0ca7ab5d507db0af35d4157'
+      設計内容説明書_非住宅:
+        URL: 'https://www.sjkc.or.jp/wp/wp-content/uploads/2025/03/%E8%A8%AD%E8%A8%88%E5%86%85%E5%AE%B9%E8%AA%AC%E6%98%8E%E6%9B%B8%E9%9D%9E%E4%BD%8F%E5%AE%85_R070401.xlsx'
+        書き込み用の名前: 設計内容説明書_非住宅.xlsx
+        確かめた日: 2026-12-07
+        指紋: '1df4433c3118eb901bd8be955c64e5db616958cadd8f3618b0476d9457bc838b'
+    確かめた日: 2026-12-07

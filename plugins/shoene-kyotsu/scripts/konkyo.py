@@ -15,6 +15,8 @@
         → Claude が各行の「資料・ファイル・頁」（必要なら「探す文字」）を埋める
   python -I konkyo.py make  <案件>    根拠の頁を抜き出し、値に赤枠を付けて 02_設計図書／06_仕様書 の PDF を作る
   python -I konkyo.py check <案件>    段がそろっているかを照らす。そろっていれば、計算に進む通行証を出す
+make のあとに最新図の確認（saishin_zumen.py check：使った図面が元資料の中でいちばん新しい版か）が自動で動く。
+check は、最新図の確認が通っていない・確認のあとに元資料へ新しい資料が届いたときも止める。
 通行証が無い・入力の値が変わったあとは、ガード（license_guard.py）がブラウザの操作（WEBプログラム）と計算書のフォルダ（03・04）への書き込みを止める。
 """
 import csv
@@ -303,6 +305,25 @@ def cmd_make(case):
     ng = [r for r in rows if not r.get("結果", "").startswith(OK_RESULTS)]
     print(f"作った：{'・'.join(made) or '（なし）'}")
     print(f"根拠の行 {len(rows)} 個のうち NG {len(ng)} 個" + ("" if not ng else "：\n" + "\n".join(f"  {r['項目']}＝{r['値']}：{r['結果']}" for r in ng[:20])))
+    latest_check(case)
+
+
+def latest_check(case):
+    """最新図の確認（saishin_zumen.py）。make のあとに続けて動かす。"""
+    import saishin_zumen
+    if not saishin_zumen.needed(case):
+        return
+    print("最新図の確認（使った図面が元資料の中でいちばん新しい版か）：")
+    try:
+        ok, lines, lp = saishin_zumen.check(case)
+    except Exception as e:
+        print(f"  できなかった（{e}）。saishin_zumen.py check を動かす")
+        return
+    print("\n".join("  " + x for x in lines))
+    if lp:
+        print("  一覧：" + lp)
+    if not ok:
+        print("  → 最新でない図・確かめられない図がある。新しい版で根拠対応表を埋め直して make をやり直す")
 
 
 # ---- 照らす ----
@@ -314,6 +335,18 @@ def fingerprint(case):
     p = table_path(case)
     if os.path.exists(p):
         h.update(open(p, "rb").read())
+    # 根拠対応表が指す資料（図面・仕様書）の大きさと更新日時：同じ名前のまま新しい版に替わっても印が変わる
+    seen = set()
+    for r in read_table(case):
+        f = (r.get("ファイル") or "").strip()
+        if not f or f in seen:
+            continue
+        seen.add(f)
+        try:
+            st = os.stat(resolve(case, f))
+            h.update(f"資料|{f}|{st.st_size}|{st.st_mtime_ns}\n".encode("utf-8"))
+        except OSError:
+            h.update(f"資料|{f}|無い\n".encode("utf-8"))
     return h.hexdigest()[:24]
 
 
@@ -358,6 +391,9 @@ def problems(case):
             m = {}
         if m.get("指紋") != fingerprint(case):
             ng.append("入力の値か根拠対応表が、根拠資料を作ったあとに変わった（make をやり直す）")
+        else:
+            import saishin_zumen
+            ng += ["最新図の確認：" + x for x in saishin_zumen.state_problems(case)]
     return ng
 
 
@@ -380,9 +416,10 @@ def cmd_check(case, work):
     save_passes(work, passes)
     rows = read_table(case)
     hito = [r for r in rows if r.get("結果") == "人"]
-    print(f"【段がそろった】{case_name(case)}：拾い図・設計図書の根拠の頁・仕様書がそろい、計算に使う値すべてに根拠の頁がある。計算に進めます。")
+    print(f"【段がそろった】{case_name(case)}：拾い図・設計図書の根拠の頁・仕様書がそろい、計算に使う値すべてに根拠の頁があり、使っている図面は最新。計算に進めます。")
     if hito:
         print(f"※ 人が確かめる根拠が {len(hito)} 個（探す文字に値が無い・枠を手で書いた）：" + "、".join(r["項目"] for r in hito[:10]))
+    print(f"使っている図面はすべて最新（{os.path.basename(os.path.dirname(table_path(case)))}/使用図面一覧_{case_name(case)}.xlsx）。")
 
 
 def case_key(case):

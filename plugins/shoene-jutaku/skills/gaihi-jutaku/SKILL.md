@@ -23,7 +23,7 @@ python -I ${CLAUDE_PLUGIN_ROOT}/skills/gaihi-jutaku/scripts/gaihi_build.py <案�
 
 ## 1.5 設計図書の根拠の頁・赤枠の仕様書を作る（計算の前に必ず）
 集計表入力.yaml の U・ψ・η・建具などの値ごとに、根拠の頁を抜き出して赤枠を付ける。手順は `shoene-kyotsu` の `shoene-kihon/references/段の順番と根拠資料.md`：
-`konkyo.py list <案件>` → 根拠対応表.csv に資料・ファイル・頁を埋める → `konkyo.py make <案件>` → `konkyo.py check <案件>`。
+`konkyo.py list <案件>` → 根拠対応表.csv に資料・ファイル・頁を埋める → `konkyo.py make <案件>`（続けて最新図の確認が動き、使用図面一覧ができる。根拠には元資料のいちばん新しい版を使う）→ `konkyo.py check <案件>`。
 「段がそろった」と出るまで 2 に進まない（ガードが WEBプログラムの操作と 03_外皮計算書 への保存を止める）。
 
 ## 2. WEBプログラムに入れる

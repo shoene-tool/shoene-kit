@@ -322,6 +322,11 @@ def main():
             work = konkyo.work_dir()
         except Exception:
             work = None
+    import saishin_zumen
+    stale = saishin_zumen.state_problems(case)
+    if stale:
+        print("【最新図の確認が通っていない】書類の段に進めません：\n" + "\n".join("・" + x for x in stale))
+        sys.exit(4)
     data = collect(case, work)
     p = out_path(case)
     os.makedirs(os.path.dirname(p), exist_ok=True)

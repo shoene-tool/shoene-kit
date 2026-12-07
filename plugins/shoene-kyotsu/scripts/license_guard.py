@@ -80,7 +80,7 @@ def allowed_setup(tool, inp, work):
     return False
 
 
-RECORDS = ("表示名.json", "導入確認.json", "通行証.json", "根拠資料の指紋.json", "情報提供の同意.json")
+RECORDS = ("表示名.json", "導入確認.json", "通行証.json", "根拠資料の指紋.json", "情報提供の同意.json", "最新図の確認.json")
 
 
 def record_touch(tool, inp):

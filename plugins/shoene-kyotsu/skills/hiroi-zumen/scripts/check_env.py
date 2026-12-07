@@ -4,6 +4,10 @@
 使い方:  python -I check_env.py <作業フォルダの 省エネ設定/環境設定.md>
 環境設定.md に書いた PDF-XChange Editor の場所も確かめる（書いてあれば）。DXF を開ける CAD は人が使うものなので、名前が書いてあるかだけ見る。
 """
+import site as _site  # noqa: E402
+import sys as _sys  # noqa: E402
+if _site.getusersitepackages() not in _sys.path:
+    _sys.path.append(_site.getusersitepackages())  # 部品（pymupdf など）がユーザーの場所に入っていても、python -I で読めるように
 import os
 import re
 import sys
@@ -43,6 +47,23 @@ fontdir = os.environ.get("HIROI_FONT_DIR", r"C:\Windows\Fonts")
 for f in ("YuGothM.ttc", "YuGothB.ttc"):
     show(os.path.exists(os.path.join(fontdir, f)), f"游ゴシック {f}（{fontdir}）")
 
+def pdfx_registry():
+    """好きな場所に入れた PDF-XChange Editor の場所を、Windows の登録（App Paths）から探す（無ければ ""）。"""
+    if os.name != "nt":
+        return ""
+    import winreg
+    for root in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        for name in ("PDFXEdit.exe", "PDFXEdit10.exe", "PDFXEdit9.exe"):
+            try:
+                with winreg.OpenKey(root, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\" + name) as k:
+                    p = str(winreg.QueryValue(k, None) or "").strip().strip('"')
+                if p and os.path.exists(p):
+                    return p
+            except OSError:
+                pass
+    return ""
+
+
 def pdfx_store():
     """Microsoft Store 版の PDF-XChange Editor が入っていれば、そのパッケージの名前（無ければ ""）。
     Store 版は WindowsApps の中に入り、場所を開けないので、Windows の「入っているアプリの一覧」で確かめる。Lite は数えない。"""
@@ -68,10 +89,14 @@ if os.path.exists(cfg):
         if m and key == "PDF-XChange Editor" and "ストア" in m.group(1):
             name = pdfx_store()
             show(bool(name), f"{key}：Microsoft Store 版" + (f"（{name}）" if name else "が見つからない"))
-        elif m and "ここに" not in m.group(1):
-            show(os.path.exists(m.group(1)), f"{key}：{m.group(1)}")
+        elif m and "ここに" not in m.group(1) and (os.path.exists(m.group(1)) or shutil.which(m.group(1))):
+            show(True, f"{key}：{m.group(1)}")
         else:
-            show(False, f"{key} の場所が 環境設定.md にまだ書かれていない")
+            reg = pdfx_registry() if key == "PDF-XChange Editor" else (shutil.which("python") or "")
+            if reg:
+                show(True, f"{key}：{reg}（環境設定.md の場所を、この場所に書き直す）")
+            else:
+                show(False, f"{key}：" + (f"{m.group(1)} が見つからない" if m and "ここに" not in m.group(1) else "場所が 環境設定.md にまだ書かれていない"))
 else:
     print("（環境設定.md が見つからないので、アプリの場所は確かめていない）")
 

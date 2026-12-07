@@ -30,6 +30,10 @@
     または「実線：日射有 C=1.0」「点線：日射無 C=0.7」のような線種の凡例。
 読めないもの・あいまいなものは flag 欄に書く。flag のある行は画像で確かめてから使う。
 """
+import site as _site  # noqa: E402
+import sys as _sys  # noqa: E402
+if _site.getusersitepackages() not in _sys.path:
+    _sys.path.append(_site.getusersitepackages())  # 部品（pymupdf など）がユーザーの場所に入っていても、python -I で読めるように
 import argparse, csv, json, math, os, re, sys
 
 import pymupdf

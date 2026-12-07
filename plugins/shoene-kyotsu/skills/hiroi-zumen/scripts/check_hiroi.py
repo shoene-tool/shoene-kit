@@ -14,6 +14,10 @@
   python -I check_hiroi.py <拾い図.pdf> <元図面の写し.pdf> --pages 5,15,6
     --pages  拾い図の各頁が元図面の何頁目を写したものか（1 始まり、拾い図の頁の順に）
 """
+import site as _site  # noqa: E402
+import sys as _sys  # noqa: E402
+if _site.getusersitepackages() not in _sys.path:
+    _sys.path.append(_site.getusersitepackages())  # 部品（pymupdf など）がユーザーの場所に入っていても、python -I で読めるように
 import argparse
 import os
 import re

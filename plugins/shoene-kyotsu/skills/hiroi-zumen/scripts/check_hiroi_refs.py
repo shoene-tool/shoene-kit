@@ -31,6 +31,10 @@
     「資料：06_仕様書 3頁」のように「資料：」で始めて出どころを書く。空きは許さない。
   - 見出しの行より上（表題）と、全部空の行は見ない。1列目が「※」で始まる行は注記として見ない。
 """
+import site as _site  # noqa: E402
+import sys as _sys  # noqa: E402
+if _site.getusersitepackages() not in _sys.path:
+    _sys.path.append(_site.getusersitepackages())  # 部品（pymupdf など）がユーザーの場所に入っていても、python -I で読めるように
 import re
 import sys
 

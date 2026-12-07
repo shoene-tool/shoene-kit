@@ -1,7 +1,7 @@
 {
   "name": "shoene-jutaku",
   "displayName": "Shoene Tool（住宅・ベータ版）",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "住宅プラン：集計表入力から外皮計算の集計表・WEBプログラム（住宅・住戸の外皮性能の計算プログラム）入力、一次エネルギー計算（WEBプロ住宅版）",
   "author": {
     "name": "省エネ計算 自動ツール 配布元"

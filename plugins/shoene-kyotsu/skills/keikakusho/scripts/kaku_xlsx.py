@@ -14,6 +14,10 @@
 見出しが見つからなければ止まる（様式の版が変わったときに気づけるように）。マクロは動かさない（openpyxl で読むだけ）。
 第四面（集約版）は書かない（Word の計画書の第四面を使う）。
 """
+import site as _site  # noqa: E402
+import sys as _sys  # noqa: E402
+if _site.getusersitepackages() not in _sys.path:
+    _sys.path.append(_site.getusersitepackages())  # 部品（pymupdf など）がユーザーの場所に入っていても、python -I で読めるように
 import glob
 import json
 import os

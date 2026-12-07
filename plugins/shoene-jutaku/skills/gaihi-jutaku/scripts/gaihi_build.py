@@ -13,6 +13,10 @@
   - U・η・ψ が空の部位は計算しない（推測で埋めない）。外皮平均熱貫流率の概算は、空きがあれば出さない。
   - 概算は確かめ用。正式な値は WEBプログラム（住宅・住戸の外皮性能の計算プログラム）で出す。
 """
+import site as _site  # noqa: E402
+import sys as _sys  # noqa: E402
+if _site.getusersitepackages() not in _sys.path:
+    _sys.path.append(_site.getusersitepackages())  # 部品（pymupdf など）がユーザーの場所に入っていても、python -I で読めるように
 import ast
 import csv
 import operator

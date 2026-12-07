@@ -1,15 +1,15 @@
 {
  "plugin": "shoene-jutaku",
- "version": "1.0.3",
+ "version": "1.0.4",
  "files": {
   ".claude-plugin/icon.png": "945de6037a7510d31afdba4abda88572e77d9ea0dfc146edb0db3bc059324522",
-  ".claude-plugin/plugin.json": "10b150c431ebe4ec90ce76f0f335b38371cabdc7986a90c2160005675fc0069e",
+  ".claude-plugin/plugin.json": "1de2bb345c4b4d19a54697d0de376d2eeadd73680cc7124e5d5f99e3572a5a0a",
   "skills/gaihi-jutaku/SKILL.md": "c9c6d938af8282078e549c8854a654e8371940faf1cc63ac2bd61d20ca7993c5",
   "skills/gaihi-jutaku/references/入力シートと部位の決まり.md": "573fbcf0eef3e5c81cf6a5cb91618dd9dbf69df2426654e4a41e510930b1536c",
-  "skills/gaihi-jutaku/scripts/gaihi_build.py": "480a7fcdff8d6d83d05a7f33efcc418c6bde8af360f5cd16a1310c66fcf591d0",
+  "skills/gaihi-jutaku/scripts/gaihi_build.py": "54103634beddb18af0c5c0ea5bd4cefb42d2f71caee2f7a16c4c5bd0a695412d",
   "skills/ichiji-jutaku/SKILL.md": "2c1310cf6f64decfa069bc3ccc6672a3dc9f7cd13ab50c6b66b426a985351810",
   "skills/ichiji-jutaku/references/設備の根拠と入力の決まり.md": "8c9fb917c6e15b416fff56bca622cf58e493a34715b1913119ebcf2a8feae2d7",
   "skills/ichiji-jutaku/設備入力_例.yaml": "e8c7cce662efc32c116f68f8fd6df20d898caef59268bfa306085860af13343c"
  },
- "sig": "PZ3o4z9Pc7oDdlcs8Ecvn7FWxi2gkN3nuS1RD2Rs7zyhl8WNz0ZNs7+f+EvgF3GPHgdix1cY2h1QLFjjS/hIBw=="
+ "sig": "c0d1X3URBYo5+o3u+ZOtU/T+u9dDu5r2rWil/j2VIGey35uzEwzmvD1QaeyZP9rXk1vgDPlKPf3wDMzuPm9SCQ=="
 }

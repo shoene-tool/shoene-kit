@@ -16,6 +16,10 @@
   - 前に作ったものがあれば old/<YYMMDD_HHMM>/ に移してから書く。
   - 審査機関の様式で出すときは、この表から写す（機関の様式への書き込みはまだしない）。
 """
+import site as _site  # noqa: E402
+import sys as _sys  # noqa: E402
+if _site.getusersitepackages() not in _sys.path:
+    _sys.path.append(_site.getusersitepackages())  # 部品（pymupdf など）がユーザーの場所に入っていても、python -I で読めるように
 import datetime
 import json
 import os

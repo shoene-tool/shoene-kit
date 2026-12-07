@@ -5,6 +5,10 @@
 シートごとに、名前・使っている範囲・先頭の何行か（見出し）を表示する。
 入力シートは版で列の並びが変わるので、書き込む前に必ずこれで今の形を確かめ、どのセルに何を書くかを決める。
 """
+import site as _site  # noqa: E402
+import sys as _sys  # noqa: E402
+if _site.getusersitepackages() not in _sys.path:
+    _sys.path.append(_site.getusersitepackages())  # 部品（pymupdf など）がユーザーの場所に入っていても、python -I で読めるように
 import sys
 
 import openpyxl

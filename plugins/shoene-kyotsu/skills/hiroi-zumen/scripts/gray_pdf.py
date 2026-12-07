@@ -14,6 +14,10 @@
   - 最後に hiroi_lib.color_pages で色の残る頁を出す（残っていれば PDF-XChange Editor の印刷で作り直す）。
   元の PDF は開くだけで書き換えない。
 """
+import site as _site  # noqa: E402
+import sys as _sys  # noqa: E402
+if _site.getusersitepackages() not in _sys.path:
+    _sys.path.append(_site.getusersitepackages())  # 部品（pymupdf など）がユーザーの場所に入っていても、python -I で読めるように
 import os
 import re
 import sys

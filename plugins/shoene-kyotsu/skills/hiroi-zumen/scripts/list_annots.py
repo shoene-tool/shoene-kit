@@ -1,5 +1,9 @@
 # -*- coding: utf-8 -*-
 # 拾い図（PDF）の注釈の種類・色・太さ・文字を頁ごとに一覧にする（これまでの描き方を読み取る）。使い方: python -I list_annots.py <フォルダ>
+import site as _site  # noqa: E402
+import sys as _sys  # noqa: E402
+if _site.getusersitepackages() not in _sys.path:
+    _sys.path.append(_site.getusersitepackages())  # 部品（pymupdf など）がユーザーの場所に入っていても、python -I で読めるように
 import pymupdf as fitz, sys, os, collections
 root=sys.argv[1]
 for dp,dn,fn in os.walk(root):

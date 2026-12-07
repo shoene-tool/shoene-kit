@@ -12,6 +12,10 @@ r"""拾い図を PDF-XChange と同じ形式の注釈で描くための共通部
 
 游ゴシックの場所は既定で C:\Windows\Fonts。違う場所なら環境変数 HIROI_FONT_DIR で指定する。
 """
+import site as _site  # noqa: E402
+import sys as _sys  # noqa: E402
+if _site.getusersitepackages() not in _sys.path:
+    _sys.path.append(_site.getusersitepackages())  # 部品（pymupdf など）がユーザーの場所に入っていても、python -I で読めるように
 import math
 import os
 

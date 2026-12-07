@@ -19,6 +19,10 @@ make のあとに最新図の確認（saishin_zumen.py check：使った図面�
 check は、最新図の確認が通っていない・確認のあとに元資料へ新しい資料が届いたときも止める。
 通行証が無い・入力の値が変わったあとは、ガード（license_guard.py）がブラウザの操作（WEBプログラム）と計算書のフォルダ（03・04）への書き込みを止める。
 """
+import site as _site  # noqa: E402
+import sys as _sys  # noqa: E402
+if _site.getusersitepackages() not in _sys.path:
+    _sys.path.append(_site.getusersitepackages())  # 部品（pymupdf など）がユーザーの場所に入っていても、python -I で読めるように
 import csv
 import datetime
 import hashlib

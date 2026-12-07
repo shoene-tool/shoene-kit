@@ -31,6 +31,10 @@ konkyo.py check（計算の段の通行証）と計画書の中身集め（naiyo
   5. 結果を .data/最新図の確認.json に残す（Claude は作れない・書き換えられない。ガードが止める）。
      元資料のファイルが足された・変わったとき、根拠資料を作り直したときは、確認をやり直すまで次の段に進めない。
 """
+import site as _site  # noqa: E402
+import sys as _sys  # noqa: E402
+if _site.getusersitepackages() not in _sys.path:
+    _sys.path.append(_site.getusersitepackages())  # 部品（pymupdf など）がユーザーの場所に入っていても、python -I で読めるように
 import datetime
 import hashlib
 import json

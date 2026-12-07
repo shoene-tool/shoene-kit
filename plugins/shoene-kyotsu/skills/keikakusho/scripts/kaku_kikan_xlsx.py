@@ -22,6 +22,10 @@
 保存は Excel で行う（機関の様式の図・ロゴ・書式をそのまま残すため）。Excel が無いときは openpyxl で保存し、確認事項に書く。
 書くのは第一面〜第四面。第五面・別紙・機関の独自のシート（委任状・申込書・事前相談など）は書かない。
 """
+import site as _site  # noqa: E402
+import sys as _sys  # noqa: E402
+if _site.getusersitepackages() not in _sys.path:
+    _sys.path.append(_site.getusersitepackages())  # 部品（pymupdf など）がユーザーの場所に入っていても、python -I で読めるように
 import csv
 import glob
 import json

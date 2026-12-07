@@ -11,6 +11,10 @@
                架空の建物の図面（demo_元図面.pdf）を作り、それに拾い図を描く。案件のデータは使わない。
   拾い表（csv）は頭の整理用。.data/途中 に置き、提出しない・拾い図の PDF に入れない。
 """
+import site as _site  # noqa: E402
+import sys as _sys  # noqa: E402
+if _site.getusersitepackages() not in _sys.path:
+    _sys.path.append(_site.getusersitepackages())  # 部品（pymupdf など）がユーザーの場所に入っていても、python -I で読めるように
 import csv
 import math
 import os

@@ -1,5 +1,9 @@
 # -*- coding: utf-8 -*-
 # 過去の拾い図（PDF）を読んで、頁ごとの注釈の数・色の数・文字を一覧にする。使い方: python -I survey_pdf.py <フォルダ> <出力.json>
+import site as _site  # noqa: E402
+import sys as _sys  # noqa: E402
+if _site.getusersitepackages() not in _sys.path:
+    _sys.path.append(_site.getusersitepackages())  # 部品（pymupdf など）がユーザーの場所に入っていても、python -I で読めるように
 import pymupdf as fitz, sys, os, json, collections
 root=sys.argv[1]; out=sys.argv[2]
 res=[]

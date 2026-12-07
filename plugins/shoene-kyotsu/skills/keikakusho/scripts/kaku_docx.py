@@ -16,6 +16,10 @@
 見出しが見つからない欄は書かずに確認事項にする（様式の版が変わったときに気づけるように）。
 今の版で書くのは 第一面〜第四面。第五面（共同住宅等の住戸ごと）・別紙（仕様基準）は書かない（確認事項に書く）。
 """
+import site as _site  # noqa: E402
+import sys as _sys  # noqa: E402
+if _site.getusersitepackages() not in _sys.path:
+    _sys.path.append(_site.getusersitepackages())  # 部品（pymupdf など）がユーザーの場所に入っていても、python -I で読めるように
 import csv
 import glob
 import json

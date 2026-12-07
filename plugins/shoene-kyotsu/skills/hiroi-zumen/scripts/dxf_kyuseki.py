@@ -24,6 +24,10 @@ CAD ソフトを操作して作図はしない。形は図面に書いてある�
       下端: [[0, 0], [5460, 0]]                      # 省くと高さ 0 の水平
       根拠: 断面図 A-A の高さ 2,400・勾配 5/10
 """
+import site as _site  # noqa: E402
+import sys as _sys  # noqa: E402
+if _site.getusersitepackages() not in _sys.path:
+    _sys.path.append(_site.getusersitepackages())  # 部品（pymupdf など）がユーザーの場所に入っていても、python -I で読めるように
 import math
 import os
 import sys

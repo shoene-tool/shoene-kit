@@ -13,6 +13,10 @@
 Claude（AI）は画面のボタンを押さない・代わりに答えない（ご本人の確認と同意が要るため）。
 表示名（事務所名など）も、まだ決まっていなければこの画面で決める（作業フォルダごとに 1 回。あとからツールの中では変えられない。hyoujimei.py）。
 """
+import site as _site  # noqa: E402
+import sys as _sys  # noqa: E402
+if _site.getusersitepackages() not in _sys.path:
+    _sys.path.append(_site.getusersitepackages())  # 部品（pymupdf など）がユーザーの場所に入っていても、python -I で読めるように
 import datetime
 import hashlib
 import importlib.util
@@ -52,6 +56,23 @@ HOWTO = "入れ方は、Claude に「必要な道具の入れ方を教えて」�
 PDFX = [r"C:\Program Files\Tracker Software\PDF Editor\PDFXEdit.exe",
         r"C:\Program Files (x86)\Tracker Software\PDF Editor\PDFXEdit.exe",
         r"C:\Program Files\Tracker Software\PDF Editor\PDFXEdit10.exe"]
+
+
+def pdfx_registry():
+    """好きな場所に入れた PDF-XChange Editor の場所を、Windows の登録（App Paths）から探す（無ければ ""）。"""
+    if os.name != "nt":
+        return ""
+    import winreg
+    for root in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        for name in ("PDFXEdit.exe", "PDFXEdit10.exe", "PDFXEdit9.exe"):
+            try:
+                with winreg.OpenKey(root, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\" + name) as k:
+                    p = str(winreg.QueryValue(k, None) or "").strip().strip('"')
+                if p and os.path.exists(p):
+                    return p
+            except OSError:
+                pass
+    return ""
 
 
 def pdfx_store():
@@ -137,7 +158,7 @@ def auto_checks(work, plans):
     fonts = os.environ.get("HIROI_FONT_DIR", r"C:\Windows\Fonts")
     res.append((os.path.exists(os.path.join(fonts, "YuGothM.ttc")), "游ゴシック（Windows に入っている文字）", "Windows の設定 → フォント で游ゴシックを確かめる"))
     pdfx = env_value(work, "PDF-XChange")
-    found = (pdfx and os.path.exists(pdfx)) or any(os.path.exists(x) for x in PDFX) or bool(pdfx_store())
+    found = (pdfx and os.path.exists(pdfx)) or any(os.path.exists(x) for x in PDFX) or bool(pdfx_registry()) or bool(pdfx_store())
     res.append((bool(found), "PDF-XChange Editor（Lite ではなく Editor。Microsoft Store 版でもよい）",
                 "開発元の公式サイトか Microsoft Store から入れる。別の場所に入れたときは 環境設定.md に場所を書く（Store 版は `ストア版` と書く）"))
     if "非住宅" in plans:
@@ -373,7 +394,7 @@ def main():
         i = a.index("--status")
         why = status(a[i + 1] if len(a) > i + 1 else None)
         print("【導入確認】" + ("済み" if not why else why))
-        sys.exit(0 if not why else 2)
+        sys.exit(0)  # まだのときも 0（画面に「失敗」と出さない。済みかどうかは出した文で見る）
     if "--gui" in a:
         root = run_gui(a[a.index("--gui") + 1])
         if root:

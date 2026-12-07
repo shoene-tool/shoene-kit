@@ -8,6 +8,10 @@
   python -I hijutaku_build.py <非住宅入力.yaml> <出力.xlsx>
   python -I hijutaku_build.py <非住宅入力.yaml> <出力.xlsx> --check
 """
+import site as _site  # noqa: E402
+import sys as _sys  # noqa: E402
+if _site.getusersitepackages() not in _sys.path:
+    _sys.path.append(_site.getusersitepackages())  # 部品（pymupdf など）がユーザーの場所に入っていても、python -I で読めるように
 import os
 import sys
 

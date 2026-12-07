@@ -1,16 +1,16 @@
 {
  "plugin": "shoene-kyotsu",
- "version": "1.4.0",
+ "version": "1.4.1",
  "files": {
   ".claude-plugin/icon.png": "945de6037a7510d31afdba4abda88572e77d9ea0dfc146edb0db3bc059324522",
-  ".claude-plugin/plugin.json": "dc83010c18074c8548edb7a711ea355ecdd60d1f24d3776e3985e0136208bbf4",
+  ".claude-plugin/plugin.json": "cb8a551541f7f6bffba1a92201d18f65c68937747d509be46d50b2bf90e8e91b",
   "hooks/hooks.json": "93ca74f4035aa77b774eca5f90865df976b4e406e497ec1e826b51670655c9d2",
   "scripts/case_folder.py": "c6370dcf218e47db71018f002d730d992bbf692a29e1cbd437710ab27db01ddc",
   "scripts/dounyu_kakunin.py": "f9a1178a9cca113fe5356eeb04b4d230b9d9ed3ccce958532dd833fa5c4c6d06",
   "scripts/hyoujimei.py": "ed80b4e2a8347b05d7071e416c7a58cc10ebaaf535446fdcf9265350f96acd29",
   "scripts/kaizen.py": "0aafba118c15570170664415d999d3ec6f36f7b0295b1e4c748f8e367d0ed97b",
   "scripts/konkyo.py": "160d1295cc09bd9ac9a94b383661215251c63cdf78e21ba8629740010b433338",
-  "scripts/license_check.py": "d3aabe8b57ac78cdad9d7df012ed4541057086671b2f59d03be495326629327b",
+  "scripts/license_check.py": "f877976fc63830897df7d368500f979e1017ae81dac4b908dd5a77f8d838d3a3",
   "scripts/license_guard.py": "10ae5cc29068666cd93883cae8c881bac52c2a6ac01ab2075dbb089377542412",
   "scripts/saishin_zumen.py": "19953fc4d8948ed18478e27b5c762f23db430c394562a989d3f3819297f63d90",
   "scripts/session_start.py": "82bf5881f080a9e03490fcc0bd57cfaba64c72520f78b24c869dc2338b8890b6",
@@ -60,5 +60,5 @@
   "skills/uketsuke/SKILL.md": "fbef6f39ea829f56d8cca5c8143af724ed18ce5949255e189221ab3543a859a5",
   "skills/webpro-sousa/SKILL.md": "5bf901fc4729453f253c47ed2a9343455d39c05ef8d1166124faffc9ec110c69"
  },
- "sig": "1crpnp+zCGmdpefISLOhcojnU7aSZxlX6ghTzy1fGl6nhL8JRbppVeUG51P2sr6Flt7I/hZYMA2UvFg13MKaCg=="
+ "sig": "nJKjfdOAOQ/w7SdMUDV29kgJ6lNy+sk6GAR7qj2rTCyTHjGWFf6ljZylEXyoXedkvG6bR88eTN08d+FJ8CNeDg=="
 }

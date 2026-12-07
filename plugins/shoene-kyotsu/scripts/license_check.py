@@ -172,6 +172,13 @@ def file_hash(path):
     return hashlib.sha256(data).hexdigest()
 
 
+def claude_code_mark(rel):
+    """Claude Code がプラグインのフォルダに自分で書く印（中身はツールではない）。
+    .in_use/<番号>：プラグインを読み込んだ Claude Code の「使用中」の印。
+    .orphaned_at：古い版を片付けるときの印。どちらもフォルダの一番上だけ。"""
+    return (rel.startswith(".in_use/") and rel.count("/") == 1) or rel == ".orphaned_at"
+
+
 def plugin_roots():
     """手元に入っている省エネのプラグインのフォルダ（各プラグインの一番新しい版）。"""
     roots = []
@@ -209,7 +216,8 @@ def verify_plugin(root):
         dn[:] = [x for x in dn if x not in ("__pycache__", ".git")]
         for x in fn:
             rel = os.path.relpath(os.path.join(dp, x), root).replace(os.sep, "/")
-            if rel != ".claude-plugin/integrity.json" and rel not in m["files"] and not x.endswith(".pyc"):
+            if (rel != ".claude-plugin/integrity.json" and rel not in m["files"] and not x.endswith(".pyc")
+                    and not claude_code_mark(rel)):
                 bad.append(f"足されている {rel}")
     if bad:
         return f"{m.get('plugin')} {m.get('version')}: " + "、".join(bad[:5]) + (" ほか" if len(bad) > 5 else "")

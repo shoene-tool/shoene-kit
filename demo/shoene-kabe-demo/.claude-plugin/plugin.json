@@ -1,0 +1,10 @@
+{
+  "name": "shoene-kabe-demo",
+  "displayName": "省エネ計算 体験版（外壁の拾い）",
+  "version": "1.1.0",
+  "description": "平面図の PDF 1枚から、外壁の拾い図（PDF・方位ごとの面積の式つき）を作る体験版です。平面図を添えて「外壁を拾って」と書くと始まります。床・屋根・外皮計算書などは製品版の機能です。",
+  "author": {
+    "name": "省エネ計算 自動ツール"
+  },
+  "homepage": "https://github.com/shoene-tool/shoene-kit"
+}

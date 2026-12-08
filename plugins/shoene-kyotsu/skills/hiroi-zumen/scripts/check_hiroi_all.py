@@ -49,7 +49,10 @@
   57〜59. 98：57 --type が無いときも、3頁以上で高さ（高さ・階高・天井高）の頁が無い（NG。--type があれば 4 で見る。仕様基準併用は高さの頁が要らない）・
          58 表紙が無い（--final は NG、ほかは注意）・59 凡例に住戸名が3つ以上（住戸と同じ順・平行かを目で見る。注意。97）。
   56 は題名のほか、注釈の「開口部の記号＋幅×高さ」（AW-2 1,165×1,100 など）も NG。
-  60. 屋根・勾配の頁の式の寸法（勾配の式の水平距離など）が図の中に無い（注意。96）。最後に NG と注意の件数をまとめて出す。
+  60. 屋根・勾配の頁の式の寸法（勾配の式の水平距離など）が図の中に無い（注意。96）。
+  49 の続き（94 ②④）：高さの頁の札の文字が赤でない・両矢印と札の字の向きが平行でない（NG）。
+  61. 図・式に出てくる部位の番号（屋根①・W1 など）が凡例に無い（NG。99）。
+  62・63. 算定式の箱の答えが赤でない（NG）・箱に説明の行（・※ で始まる・台形・経緯・「算定式」だけ）がある（注意。96）。最後に NG と注意の件数をまとめて出す。
   49 は、題名に「天井高」があり平面図の「CH=2500」を拾う頁なら、両矢印が無くても止めない（94 ③）。
 """
 import site as _site  # noqa: E402
@@ -561,6 +564,201 @@ def north_height_checks(doc, warn=None):
             if bad:
                 out.append("p%d 49 高さの矢印が赤でない（%d 本。高さを拾った両矢印は赤にする。【必須】94）" % (i + 1, bad))
     return out
+
+
+def _da_color(doc, a):
+    """文字の色（DA の「r g b rg」）。読めなければ None"""
+    try:
+        da = doc.xref_get_key(a.xref, "DA")[1] or ""
+    except Exception:
+        return None
+    m = re.search(r"([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)\s+rg", da)
+    return tuple(float(x) for x in m.groups()) if m else None
+
+
+def _is_red(col):
+    return bool(col) and len(col) >= 3 and col[0] > 0.8 and col[1] < 0.3 and col[2] < 0.3
+
+
+def _shown_dir(page, p0, p1, k=2.0):
+    """画面に見える向き（頁の回転を入れて）：'横'・'縦'・None（斜め）"""
+    m = page.rotation_matrix
+    q0, q1 = fitz.Point(p0) * m, fitz.Point(p1) * m
+    dx, dy = abs(q1.x - q0.x), abs(q1.y - q0.y)
+    if dx > dy * k:
+        return "横"
+    if dy > dx * k:
+        return "縦"
+    return None
+
+
+def _text_dir(page, a):
+    """1行の札の字の向き（画面で）：箱の形で見る（横長＝横書き・縦長＝縦書き）"""
+    r = a.rect * page.rotation_matrix
+    w, h = abs(r.width), abs(r.height)
+    if "\n" in (a.info.get("content") or "").strip().replace("\r", "\n"):
+        return None
+    if w > h * 1.5:
+        return "横"
+    if h > w * 1.5:
+        return "縦"
+    return None
+
+
+def _is_title_box(doc, a, title):
+    t = (a.info.get("content") or "").strip()
+    try:
+        da = doc.xref_get_key(a.xref, "DA")[1] or ""
+    except Exception:
+        da = ""
+    m = re.search(r"([0-9.]+)\s+Tf", da)
+    return (title and t == title.strip()) or (m and float(m.group(1)) >= 14) or "題名" in (a.info.get("subject") or "")
+
+
+def height_label_checks(doc):
+    """49 の続き（01 の【必須】94 ②④）。高さの頁（題名に「高さ」「階高」「天井高」）で：
+    札（題名・凡例・縮尺の箱を除く文字）の文字が赤でない → NG。
+    両矢印と、いちばん近い札の字の向きが平行でない（縦の矢印に横書きの札など）→ NG。"""
+    out = []
+    for i, page in enumerate(doc):
+        title = _title_of(doc, page)
+        if not (re.search(r"高さ|階高|天井高", title) and "外壁" not in title):
+            continue
+        legend_x = {a.xref for g in _legend_groups(page) for a in g}
+        labels = []
+        for a in page.annots():
+            if a.type[1] != "FreeText":
+                continue
+            t = (a.info.get("content") or "").strip()
+            if not t or a.xref in legend_x or t.startswith(("凡例", "縮尺")) or _is_title_box(doc, a, title):
+                continue
+            labels.append(a)
+        nb = [(a.info.get("content") or "").strip()[:16] for a in labels if not _is_red(_da_color(doc, a))]
+        if nb:
+            out.append("p%d 49 高さの頁の札の文字が赤でない（%d 個：%s。高さの札は矢印と同じ赤。【必須】94 ②）" % (i + 1, len(nb), "・".join(nb[:4])))
+        bad = []
+        for a in page.annots():
+            if a.type[1] != "Line":
+                continue
+            le = a.line_ends or (0, 0)
+            if not (le[0] and le[1]) or not labels:
+                continue
+            v = a.vertices
+            if not v or len(v) < 2:
+                continue
+            p0, p1 = fitz.Point(v[0]), fitz.Point(v[-1])
+            near = min(labels, key=lambda L: _rect_seg_dist(L.rect, p0, p1))
+            if _rect_seg_dist(near.rect, p0, p1) > 40:
+                continue
+            ld, td = _shown_dir(page, p0, p1), _text_dir(page, near)
+            if ld and td and ld != td:
+                bad.append((near.info.get("content") or "").strip()[:16])
+        if bad:
+            out.append("p%d 49 高さの矢印と札の字の向きが平行でない（%d 個：%s。札の字は矢印と同じ向きに書く。【必須】94 ④）" % (i + 1, len(bad), "・".join(bad[:4])))
+    return out
+
+
+PART_NO = re.compile(r"(?<![A-Za-z0-9Ａ-Ｚａ-ｚ])(?:屋根|天井|床|外壁|基礎壁|妻壁|下屋|W)[①-⑳0-9０-９]{1,2}(?![0-9０-９])")
+
+
+def legend_name_checks(doc):
+    """61（01 の【必須】99）。凡例のある頁で、札・算定式の箱に出てくる部位の番号（屋根①・W1 など）が凡例に無い → NG。"""
+    out = []
+    for i, page in enumerate(doc):
+        groups = _legend_groups(page)
+        if not groups:
+            # 凡例の無い頁でも、算定式の箱に部位の番号があれば、その凡例が要る（別紙の頁は元の頁の凡例を使うので除く）
+            nos = []
+            if any("別紙" in (a.info.get("content") or "") and (a.info.get("content") or "").strip().startswith("拾い図")
+                   for a in page.annots() if a.type[1] == "FreeText"):
+                continue
+            for a in page.annots():
+                t = (a.info.get("content") or "").replace("\r", "\n")
+                if a.type[1] != "FreeText" or "見本の説明" in t or t.strip().startswith("凡例"):
+                    continue
+                if any(ANS.search(x) and not SETSUMEI.match(x.strip()) for x in t.split("\n")):
+                    nos += [m.group(0) for m in PART_NO.finditer(t) if m.group(0) not in nos]
+            if nos:
+                out.append("p%d 61 算定式の箱に部位の番号があるのに、頁に凡例が無い（%s。凡例に「%s …」の行を足す。【必須】99）" % (i + 1, "・".join(nos[:6]), nos[0]))
+            continue
+        legend_x = {a.xref for g in groups for a in g}
+        heads = [a for a in page.annots() if a.type[1] == "FreeText" and (a.info.get("content") or "").strip().startswith("凡例")]
+        legend_txt = " ".join((a.info.get("content") or "") for g in groups for a in g if a.type[1] == "FreeText")
+        legend_txt += " " + " ".join((a.info.get("content") or "") for a in heads)
+        legend_txt = legend_txt.translate(str.maketrans("０１２３４５６７８９", "0123456789"))
+        miss = []
+        for a in page.annots():
+            if a.type[1] != "FreeText" or a.xref in legend_x or a in heads:
+                continue
+            t = (a.info.get("content") or "")
+            if t.strip().startswith("凡例") or "見本の説明" in t:
+                continue
+            for m in PART_NO.finditer(t):
+                k = m.group(0).translate(str.maketrans("０１２３４５６７８９", "0123456789"))
+                if not re.search(re.escape(k) + r"(?![0-9])", legend_txt) and k not in miss:
+                    miss.append(k)
+        if miss:
+            out.append("p%d 61 図・式に出てくる部位の番号が凡例に無い（%s。凡例に「%s …」の行を足す。【必須】99）" % (i + 1, "・".join(miss[:6]), miss[0]))
+    return out
+
+
+SETSUMEI = re.compile(r"^(?:・|台形|経緯|算定式$)")
+ANS = re.compile(r"(?<![CHＣＨcAaＡ])[＝=]\s*[0-9０-９]")     # 答えの「＝」（C=1.0・H=2900 などの書き添えは除く）
+
+
+def _answer_red(rc):
+    """RC（リッチテキスト）で、最後の答えの「＝」のすぐあとの数字が赤の span の中か"""
+    paras = re.findall(r"<p[^>]*>(.*?)</p>", rc, re.S) or [rc]
+    for para in reversed(paras):
+        plain, pos, inside, k = [], [], False, 0
+        for j, ch in enumerate(para):
+            if ch == "<":
+                inside = True
+            if not inside:
+                plain.append(ch)
+                pos.append(j)
+            if ch == ">":
+                inside = False
+        txt = "".join(plain)
+        ms = list(ANS.finditer(txt))
+        if not ms or SETSUMEI.match(txt.strip()):
+            continue
+        m = ms[-1]
+        num_j = pos[m.end() - 1]                       # 答えの最初の数字の位置（RC の中）
+        opened = para.rfind('<span style="color:#FF0000">', 0, num_j)
+        closed = para.rfind("</span>", 0, num_j)
+        return opened > closed
+    return False
+
+
+def formula_box_checks(doc):
+    """62・63（01 の【必須】96 ②③）。算定式の箱（答えの「＝」のある、ふちのある箱）：
+    62 答え（最後の「＝」のあとの値）が赤でない → NG。63 説明の行（「・」で始まる・台形・経緯・「算定式」だけの行）→ 注意。"""
+    ng, warn = [], []
+    for i, page in enumerate(doc):
+        for a in page.annots():
+            if a.type[1] != "FreeText":
+                continue
+            t = (a.info.get("content") or "").replace("\r", "\n")
+            ans_lines = [x.strip() for x in t.split("\n") if ANS.search(x) and not SETSUMEI.match(x.strip())]
+            if not ans_lines:
+                continue
+            if t.strip().startswith(("凡例", "見本の説明")):
+                continue
+            try:
+                rc = doc.xref_get_key(a.xref, "RC")[1] or ""
+            except Exception:
+                rc = ""
+            red_ans = _answer_red(rc) if rc else False
+            if not red_ans and _is_red(_da_color(doc, a)):
+                red_ans = True                # 箱の字が全部赤（答えも赤）。赤が答えだけかは 52 が見る
+            if not red_ans:
+                last_line = ans_lines[-1]
+                ng.append("p%d 62 算定式の箱の答えが赤でない「%s」（「凡例名 式＝答え」の答えを赤。【必須】96 ②）" % (i + 1, last_line[-24:]))
+            for line in t.split("\n"):
+                if SETSUMEI.match(line.strip()):
+                    warn.append("p%d 63 算定式の箱に説明の行「%s」（箱は「凡例名 式＝答え」だけ。説明は書かない。【必須】96 ③）" % (i + 1, line.strip()[:20]))
+    return ng, warn
 
 
 LEGEND_GRAY_CHROMA = 0.2   # 50（95）：RGB の最大−最小がこれ未満の色は「色の無い色」（黒・灰色・白とそれに近い色。0〜255 なら差が 51 未満）
@@ -1505,9 +1703,15 @@ def main():
     # 45〜47. 頁の組み立てと札の書き方（【必須】93）
     for m_ in page_layout_checks(doc, warn):
         ng.append(m_)
-    # 48・49. 真北の線・高さの矢印は赤（【必須】94）
-    for m_ in north_height_checks(doc, warn):
+    # 48・49. 真北の線・高さの矢印は赤（【必須】94）・高さの札も赤・札の字は矢印と平行
+    for m_ in north_height_checks(doc, warn) + height_label_checks(doc):
         ng.append(m_)
+    # 61. 図・式に出てくる部位の番号が凡例にある（【必須】99）
+    ng += legend_name_checks(doc)
+    # 62・63. 算定式の箱の答えは赤・説明の行を書かない（【必須】96）
+    _n62, _w62 = formula_box_checks(doc)
+    ng += _n62
+    warn += _w62
     # 50. 凡例の線は色のある色（【必須】95）
     for m_ in legend_color_checks(doc):
         ng.append(m_)

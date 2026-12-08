@@ -1335,7 +1335,9 @@ def checkback_72_76(path_or_doc):
             cad_area = re.search(r"[0-9]+\.[0-9]{2,3}\s*㎡", c) and not re.search(r"[×＝＋=+*]", c)   # CAD求積の範囲の面積の札「土間床 58.70㎡」（83）は床の種類の札と見ない
             if chr(10) not in c and len(c) <= 24 and FLOOR_KIND.search(c) and not legend and not cad_area and not c.startswith(("凡例", "拾い図")):
                 ng.append(f"頁{n} 図の中に床の種類の札「{c[:16]}」（74。凡例の色分けで示すので、図には寸法と求積番号だけ）")
-            if c.startswith(("凡例", "備考", "拾い図")) or ("＝" in c and ("㎡" in c or "m" in c)):
+            if c.startswith(("凡例", "備考", "拾い図")) or ("＝" in c and ("㎡" in c or "m" in c or "×" in c)):
+                continue
+            if legend and chr(10) not in c:      # 凡例の行の文字（ふち無しの1行）は説明の箱と数えない
                 continue
             if chr(10) in c or len(c) > 24:
                 notes += 1

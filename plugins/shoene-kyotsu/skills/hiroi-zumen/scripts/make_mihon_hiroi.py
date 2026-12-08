@@ -72,7 +72,7 @@ def page_kakikata(doc, n):
     hl.legend(g, 640, 200, [(col, "外壁 %s（H=2,900）" % name, None) for name, _, _, col, _, _, _ in sides])
     g.text(640, 186, "凡例", hl.BLK, 8, border=False, bg=False)
     # 算定式：1行の形「凡例名 計算式＝答え」。答えだけ赤
-    lines = ["算定式"] + ["外壁 %s %.3f×2.900＝%s" % (name, L, R("%.2f" % round(L * 2.9, 2))) for name, _, _, _, L, _, _ in sides]
+    lines = ["外壁 %s %.3f×2.900＝%s" % (name, L, R("%.2f" % round(L * 2.9, 2))) for name, _, _, _, L, _, _ in sides]
     g.text(640, 330, "\n".join(lines), hl.BLK, 9)
     # 備考：文にしない（何をしたかで止める）
     g.text(640, 440, "備考\n・高さ 拾い図 高さ 参照\n・天井高 2,400（矩計図参照）\n・バルコニー 未算入", hl.BLK, 9)
@@ -141,7 +141,9 @@ def page_koubai(doc, n):
     g.dim(EX - 14, EY - H25 / 2, "2.500", ang=90, bg=False)
     g.text(EX, EY + 30, "面積 CAD求積", hl.BLK, 8, border=False, bg=False)
     k = round(math.sqrt(1 + 0.3 ** 2), 4)
-    g.text(90, 470, "算定式\n屋根① 8.000×6.000×%.4f＝%s" % (k, R("%.2f" % (8.0 * 6.0 * k))), hl.BLK, 9)
+    g.text(54, 89, "凡例", hl.BLK, 8, border=False, bg=False)
+    hl.legend(g, 54, 105, [(hl.ORG, "屋根① 屋根断熱 C=1.0 外気（勾配 3/10）", None), (hl.RED, "妻壁 外壁 C=1.0 外気（CAD求積）", None)])
+    g.text(90, 470, "屋根① 8.000×6.000×%.4f＝%s" % (k, R("%.2f" % (8.0 * 6.0 * k))), hl.BLK, 9)
     g.text(470, 470, "見本の説明（案件の拾い図には書かない）\n"
            "① 勾配は屋根の線の外側に\n　三角形（横10・縦3）\n"
            "② 屋根伏図は流れの矢印に「3/10」\n"
@@ -195,6 +197,8 @@ def page_shinboku(doc, n):
         rows.append((name, deg, hoi(deg)))
         ux, uy = vec(az)
         g.arrow((mx, my), (mx + ux * 40, my + uy * 40), col, w=1.4, both=False)
+        h8 = hoi(deg)
+        g.text(mx + ux * 52 + (4 if ux > 0.3 else -9 * len(h8) - 4 if ux < -0.3 else -4.5 * len(h8)), my + uy * 52 - 7 + (0 if abs(ux) > 0.3 else -6 if uy < -0.3 else 4 if uy > 0.3 else 0), h8, col, 8, border=False, bg=False, keep_color=True)
     OX, OY = 880, 330
     tx, ty = vec(TN)
     g.poly([(OX, OY), (OX + tx * 150, OY + ty * 150)], hl.MAG, 1.0)
@@ -208,19 +212,26 @@ def page_shinboku(doc, n):
         lx, ly = OX + ux * 128, OY + uy * 128
         g.text(lx - (34 if ux < -0.3 else 0), ly - (14 if uy < -0.3 else 0), "%s %.1f°" % (h, deg), col, 8,
                border=False, bg=False, keep_color=True)
+    g.text(840, 488, "方位角図（真北から時計回り）", hl.BLK, 8, border=False, bg=False)
     LX, LY = 1010, 470
     g.text(LX, LY - 18, "凡例", hl.BLK, 8, border=False, bg=False)
-    hl.legend(g, LX, LY, [(hl.MAG, "真北", None), (hl.BLUE, "北の外向き", None), (hl.TEAL, "北東の外向き", None),
+    hl.legend(g, LX, LY, [(hl.MAG, "真北（方位記号の線）", None), (hl.BLUE, "北の外向き", None), (hl.TEAL, "北東の外向き", None),
                           (hl.GRN, "東の外向き", None), (hl.ORG, "南の外向き", None), (hl.PUR, "西の外向き", None)])
-    tbl = "方位の表\n" + "\n".join("%s　%5.1f°　%s" % r_ for r_ in rows)
+    g.mark((LX + 10, LY + 96, LX + 24, LY + 110), hl.RED, w=1.0)
+    g.text(LX + 34, LY + 96, "参照数値（方位記号）", hl.RED, 8, border=False, bg=False, keep_color=True)
+    tbl = ("方位の表（方位記号から測った1つの値を全部の頁で使う）\n壁　　外向きの角度　方位\n"
+           + "\n".join("%s　%6.1f°　　%s" % r_ for r_ in rows))
     g.text(90, 565, tbl, hl.BLK, 9)
-    g.text(420, 565, "見本の説明（案件の拾い図には書かない）\n"
-           "① 方位記号に赤枠、線を延ばして真北\n"
-           "② 真北から外向きまで\n　時計回りに測る\n"
-           "③ ±22.5° で8方位に分ける\n"
-           "④ 外向きの矢印は方位ごとの色\n"
-           "⑤ 凡例の線は色のある色だけ\n"
-           "⑥ この頁は図と表だけ", hl.BLK, 9)
+    g.text(420, 565, ("見本の説明（案件の拾い図には書かない）\n"
+                      "① 真北の線は方位記号の線を延ばす\n"
+                      "② 方位角図・凡例も同じ色で描く\n"
+                      "③ 真北から時計回りに外向きまで測る\n"
+                      "④ 円弧と「北 10.0°」の形で書く\n"
+                      "⑤ ±22.5° の線で8方位に分ける\n"
+                      "⑥ 外向きの矢印は方位ごとの色\n"
+                      "⑦ 北の矢印は真北の線と違う色\n"
+                      "⑧ 凡例の線は色のある色だけ\n"
+                      "⑨ この頁は図と表だけ"), hl.BLK, 9)
     return g
 
 

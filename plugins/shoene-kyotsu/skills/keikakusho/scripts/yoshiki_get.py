@@ -31,6 +31,7 @@ sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..", "..", "..", "scripts")))
 import konkyo  # noqa: E402
+import hidden_desk  # noqa: E402  見えないデスクトップで Office を動かす（「発行中…」の窓を出さない）
 
 LEDGER = os.path.normpath(os.path.join(HERE, "..", "様式台帳.yaml"))
 EXTS = (".doc", ".docx", ".xls", ".xlsx", ".pdf")
@@ -110,7 +111,7 @@ PS_CONVERT_XLS = (
 
 def to_xlsx(src, dst):
     """古い .xls を Excel で .xlsx に写す（マクロは動かさない）。"""
-    r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", PS_CONVERT_XLS, src, dst],
+    r = hidden_desk.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", PS_CONVERT_XLS, src, dst],
                        capture_output=True, timeout=180)
     if r.returncode != 0 or not os.path.exists(dst):
         err = r.stderr.decode("cp932", "replace")[-300:]
@@ -118,7 +119,7 @@ def to_xlsx(src, dst):
 
 
 def to_docx(src, dst):
-    r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", PS_CONVERT, src, dst],
+    r = hidden_desk.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", PS_CONVERT, src, dst],
                        capture_output=True, timeout=180)
     if r.returncode != 0 or not os.path.exists(dst):
         err = r.stderr.decode("cp932", "replace")[-300:]

@@ -1,9 +1,9 @@
 {
  "plugin": "shoene-hijutaku",
- "version": "1.0.6",
+ "version": "1.0.7",
  "files": {
   ".claude-plugin/icon.png": "945de6037a7510d31afdba4abda88572e77d9ea0dfc146edb0db3bc059324522",
-  ".claude-plugin/plugin.json": "ac2febf4b5bbede022582e3c4b47b76c89071691fc00f3508d1ac376d3cf2a47",
+  ".claude-plugin/plugin.json": "49c411a936ee88d8d77bf365897e2ea2e0f07f31fd906afbed26d0ade1d71e68",
   "skills/hijutaku/SKILL.md": "fcb706b2e677f9ced3987a18c693ac64199b9941889d224b7d3530f72ba49ccd",
   "skills/hijutaku/scripts/check_floor_corridors.py": "503309826bc5bbc10206cd65fc47339e7d30bd8e0c7bc7e6e1d5a46ee8685a66",
   "skills/hijutaku/scripts/check_input_columns.py": "bcab81331cc665290b28918c0df874da67235329ee0bb24f3e8f7606d5a96444",
@@ -13,5 +13,5 @@
   "skills/hijutaku/scripts/sheet_map.py": "63f1da517b6b2d61c7877e6c23e6fb9cde6c97032c5e40413edb3652505778b1",
   "skills/hijutaku/非住宅入力_例.yaml": "2707b61c950c76de150a00937562a90e5bfee821b3a64e1377073b3bc186defd"
  },
- "sig": "Q51JFfmWNlKuJguWFdmnMMO+qJekRWtNkFQYHoUxgPROHidFcTyonU1JhwsiZrFD8KJuLrhsUeTLyRUs4hRqAA=="
+ "sig": "s/gHLUmEyfcF8YCxMMsH0mfoFW/Ea5dyAzw4RH+3PqTmoudUMPpvaCdaIMP5i0hl3inJtYk7ShufbNlUdVmdBQ=="
 }

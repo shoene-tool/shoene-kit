@@ -6,6 +6,8 @@
   python -I gaihi_keisansho.py tsukuru <集計表入力.yaml> <外皮計算書.xlsx>     Excel を作る（同名があれば止まる）
   python -I gaihi_keisansho.py pdf <外皮計算書.xlsx> <外皮計算書.pdf>          Excel で計算し直して PDF にし、UA・ηAC・判定を出す
   python -I gaihi_keisansho.py tsukuru <yaml> <xlsx> --pdf <pdf>              続けて PDF も
+  python -I gaihi_keisansho.py tsukuru <yaml> <xlsx> --moushiokuri <申し送りシート_外皮計算.xlsx>
+      （申し送りは、指定が無ければ yaml から上へ4段までの 申し送りシート_外皮計算.xlsx を読む。雛形は moushiokuri_sheet.py tsukuru）
   （pdf は表紙の 物件名・建築地・地域の区分・設計者・作成日 が空なら止まる。下書きで出すときだけ --shitagaki）
 
 できるもの:
@@ -23,6 +25,13 @@
   - 集計表入力の書き方は gaihi_build.py と同じ（同じ読み方 parse を使う）。仕様には次も書ける：
       構造: RC造／鉄骨造／木造（無ければ 基本情報 の構造）　外気側: 外気／通気層／小屋裏／床下　層: [[材料, λ, 厚さmm], ...]
   - 壁は 長さ・高さ（計算書で 幅×高さ）か、面積（CAD求積の面積をそのまま。出どころに求積図の頁を書く）。
+  - 熱橋: [{住戸, 階, 方位, 形状No.（①-0〜⑱-2）か 仕様（ψ を書くとき）, 長さ（数か [数, ...]）, 按分, C, 出どころ,
+           場所, 種類, 断熱の補強}]（場所・種類・断熱の補強は熱橋リストの C・D・E 列に入る。同じ仕様名では最初に書いた値。仕様: に書いてもよい）
+      RC 造等の構造熱橋部は形状No. で熱橋一覧の ψ を引く（仕様名は「熱橋①-1」）。表に無い ψ は 仕様: に psi を書いて 仕様 で指す。
+  - 住戸: [{住戸, 外皮ルート（性能／仕様）, 仕様基準のルート（熱貫流率／断熱材の熱抵抗）, 住戸タイプ名, 構造熱橋部: {有無, 施工法, 範囲, R}}]
+      書かない住戸は 申し送りシート_外皮計算.xlsx の住戸一覧（同じ住戸名）から。どちらにも無ければ性能。
+      仕様の住戸は計算書を作らず、シート「仕様基準」に部位・開口部を入れる（共同住宅で性能と仕様の住戸がまざってもよい）。
+      仕様には 施工法・断熱材・λ・厚さ・R・外装材の熱抵抗（鉄骨造の充填断熱の壁）・部位区分 も書ける。開口部には ひさし: あり。
   - 開口部の η は窓の値（ηd。枠を含み、付属部材なし）として「ηd入力」に入れる。
     ガラスの値しか無いときは η ではなく ηg と 枠（木製・樹脂製／複合・金属製）を書く（ηd＝ηg×0.72 か 0.8。表2.3.3.1）。
 """
@@ -43,6 +52,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import gaihi_build as gb  # noqa: E402
 import gaihi_hinagata as gh  # noqa: E402
+import hidden_desk  # noqa: E402  見えないデスクトップで Office を動かす（「発行中…」の窓を出さない）
 
 HOI_EN = {"北": "N", "北東": "NE", "東": "E", "南東": "SE", "南": "S", "南西": "SW", "西": "W", "北西": "NW"}
 
@@ -81,6 +91,82 @@ def shorui_data(yaml_path):
     return {}
 
 
+MO_NAMES = ("申し送りシート_外皮計算.xlsx", "申し送り_外皮計算.xlsx")   # 前の名前も読む
+MO_PARTS = {"屋根": "屋根", "天井": "天井", "外壁": "壁", "外気に接する床": "床（外気に接する部分）", "その他の床": "床（その他の部分）",
+            "基礎壁・土間床外周": "基礎壁"}
+
+
+def find_moushiokuri(yaml_path):
+    """案件フォルダ直下の 申し送りシート_外皮計算.xlsx（前の名前 申し送り_外皮計算.xlsx も。yaml から上へ4段まで探す）。無ければ None"""
+    d = os.path.dirname(os.path.abspath(yaml_path))
+    for _ in range(5):
+        for nm in MO_NAMES:
+            f = os.path.join(d, nm)
+            if os.path.exists(f):
+                return f
+        d = os.path.dirname(d)
+    return None
+
+
+def read_moushiokuri(path):
+    """申し送りシート_外皮計算.xlsx を読む。{住戸名: {外皮ルート, 仕様基準のルート, 住戸タイプ名, 構造, 断熱工法（壁）, …, 断熱材: {部位: (材料, 厚さ)}}}。
+    項目のシートは、個別入力が ☑ の行はその行の値、☑ でない行は6行目（共通入力）の値（申し送りシートの書き方どおり）。7行目（記入例）は読まない。"""
+    import openpyxl
+    wb = openpyxl.load_workbook(path, data_only=False)
+    out = {}
+    ws = wb["住戸一覧"]
+    order = []
+    for r in range(8, ws.max_row + 1):
+        name = ws[f"A{r}"].value
+        if name in (None, ""):
+            continue
+        name = str(name).strip()
+        order.append((r, name))
+        out[name] = {"外皮ルート": str(ws[f"B{r}"].value or "").strip(), "仕様基準のルート": str(ws[f"C{r}"].value or "").strip(),
+                     "住戸タイプ名": str(ws[f"D{r}"].value or "").strip(), "申し送り": str(ws[f"E{r}"].value or "").strip(), "断熱材": {}}
+
+    def val(sh, col, r):
+        v = sh[f"{col}{r}"].value if str(sh[f"B{r}"].value or "").strip() == "☑" else sh[f"{col}6"].value
+        return "" if v is None or (isinstance(v, str) and v.startswith("=")) else (v.strip() if isinstance(v, str) else v)
+    for sname in ("構造", "熱橋"):
+        if sname not in wb.sheetnames:
+            continue
+        sh = wb[sname]
+        heads = {sh.cell(5, c).value: CLx(c) for c in range(3, sh.max_column + 1) if sh.cell(5, c).value}
+        for r, name in order:
+            for h, col in heads.items():
+                out[name][h] = val(sh, col, r)
+    if "断熱仕様" in wb.sheetnames:
+        sh = wb["断熱仕様"]
+        for c in range(3, sh.max_column + 1, 2):
+            h = str(sh.cell(5, c).value or "")
+            part = h.split("：")[0]
+            if part not in MO_PARTS:
+                continue
+            for r, name in order:
+                m, t = val(sh, CLx(c), r), val(sh, CLx(c + 1), r)
+                if m not in ("", None) or t not in ("", None):
+                    out[name]["断熱材"][MO_PARTS[part]] = (m, t)
+    wb.close()
+    return out
+
+
+def CLx(c):
+    from openpyxl.utils import get_column_letter
+    return get_column_letter(c)
+
+
+def shiyou_kouzou(sp, name, base):
+    """仕様基準のシートの「構造」の欄（鉄筋コンクリート造等・木造軸組構法・木造枠組壁工法・鉄骨造）"""
+    raw = str(sp.get("構造") or "")
+    st = kouzou(raw) or kouzou(name) or base or "木造"
+    if st == "RC造":
+        return "鉄筋コンクリート造等"
+    if st == "鉄骨造":
+        return "鉄骨造"
+    return "木造枠組壁工法" if ("枠組" in raw or "2x4" in raw.lower() or "ツーバイ" in raw) else "木造軸組構法"
+
+
 def koumoku(d, keys, extra):
     """表紙の値を 表紙: → 基本情報: → 設計者: {資格・登録番号・氏名} → 書類入力データ の順で探す"""
     for sec in (d.get("表紙") or {}, d.get("基本情報") or {}):
@@ -108,7 +194,7 @@ def waku(s):
     return ""
 
 
-def tsukuru(yaml_path, out):
+def tsukuru(yaml_path, out, moushiokuri=None):
     if os.path.exists(out):
         sys.exit(f"保存先が既にある（上書きしない。_v2 を付ける）: {out}")
     d = yaml.safe_load(open(yaml_path, encoding="utf-8")) or {}
@@ -118,13 +204,64 @@ def tsukuru(yaml_path, out):
         for e in gb.errors:
             print("  " + e)
         sys.exit("誤りを直してから作る（gaihi_build.py --check と同じ誤り）")
+    bridges = []
+    for i, g in enumerate(d.get("熱橋") or []):
+        where = f"熱橋 {i + 1} 行目"
+        code = str(g.get("形状No.") or g.get("形状No") or "").strip()
+        name = g.get("仕様") or (("熱橋" + code) if code else "")
+        if not name:
+            gb.errors.append(f"{where}: 形状No. も 仕様 も無い")
+            continue
+        if code and code not in gh.netsukyo_psi():
+            gb.errors.append(f"{where}: 形状No. {code} が熱橋一覧に無い（①-0〜⑱-2。構造熱橋部が生じない組み合わせは入れない）")
+        ls = g.get("長さ")
+        ls = ls if isinstance(ls, list) else [ls]
+        vals = [gb.num(x, where + " 長さ") for x in ls]
+        if any(v is None for v in vals):
+            gb.errors.append(f"{where}: 長さが無い")
+            continue
+        bridges.append(dict(g, _code=code, _name=name, _L=round(sum(vals), 3), _C=gb.num(g.get("C", 1.0), where + " C"),
+                            _r=gb.num(g.get("按分"), where + " 按分")))
+        if g.get("方位") not in HOI_EN:
+            gb.notes.append(f"{where}: 方位が無い（日射は × にした。外壁の熱橋なら方位を書く）")
+    if gb.errors:
+        print("誤り:")
+        for e in gb.errors:
+            print("  " + e)
+        sys.exit("誤りを直してから作る")
     units = []
-    for x in walls + floors + roofs + perims:
+    for x in walls + floors + roofs + perims + bridges + list(d.get("住戸") or []):
         u = str(x.get("住戸", "A"))
         if u not in units:
             units.append(u)
     units = units or ["A"]
-    wb, shape = gh.make(units)
+    # ---- 外皮ルート（住戸ごと。性能＝計算書で UA・ηAC／仕様＝シート「仕様基準」）。集計表入力の 住戸: → 申し送り_外皮計算.xlsx の住戸一覧 ----
+    mo_path = moushiokuri or find_moushiokuri(yaml_path)
+    mo = read_moushiokuri(mo_path) if mo_path else {}
+    if mo_path:
+        print("申し送り:", mo_path)
+    uinfo = {}
+    for x in d.get("住戸") or []:
+        uinfo[str(x.get("住戸", "A"))] = x
+    routes = {}
+    for u in units:
+        x, m = uinfo.get(u) or {}, mo.get(u) or {}
+        kei = str(x.get("外皮ルート") or m.get("外皮ルート") or "性能").strip()
+        if kei not in ("性能", "仕様"):
+            gb.errors.append(f"住戸 {u}: 外皮ルート「{kei}」は 性能 か 仕様")
+            continue
+        if kei == "仕様":
+            rt = str(x.get("仕様基準のルート") or m.get("仕様基準のルート") or "").strip()
+            if rt not in gh.ROUTES:
+                gb.notes.append(f"住戸 {u}: 外皮ルートが仕様なのに、仕様基準のルート（熱貫流率／断熱材の熱抵抗）が空か違う（シートの判定は「ルートを選ぶ」）")
+                rt = ""
+            routes[u] = rt
+    if gb.errors:
+        print("誤り:")
+        for e in gb.errors:
+            print("  " + e)
+        sys.exit("誤りを直してから作る")
+    wb, shape = gh.make(units, routes)
     base = kouzou(kihon.get("構造"))
 
     # ---- 表紙 ----
@@ -134,6 +271,11 @@ def tsukuru(yaml_path, out):
     if cov["D9"].value is not None:
         cov["D9"] = int(cov["D9"].value)
     cov["D10"] = kihon.get("構造", "")
+    tk = str(kihon.get("建て方") or "")
+    if tk:
+        cov["D12"] = "一戸建て" if "一戸建" in tk else "共同住宅等"
+    elif routes:
+        gb.notes.append("表紙の「建て方」が空（基本情報 の 建て方。仕様基準の基準値を引けない）")
     extra = shorui_data(yaml_path)
     for ref, label, keys in COVER:
         v = koumoku(d, keys, extra)
@@ -213,6 +355,41 @@ def tsukuru(yaml_path, out):
             wf[f"H{r}"] = psi
         wf[f"M{r}"] = str(sp.get("出どころ", "") or "")
 
+    # ---- 熱橋リスト（使った熱橋だけ。形状No. は熱橋一覧から ψ を引く） ----
+    wt = wb["熱橋リスト"]
+    tnames = []
+    for g in bridges:
+        if g["_name"] in tnames:
+            continue
+        tnames.append(g["_name"])
+        r = gh.TB0 + len(tnames) - 1
+        if r > gh.TB1:
+            gb.notes.append(f"熱橋リスト: {gh.TB1 - gh.TB0 + 1} を超えた（{g['_name']} は入れていない）")
+            continue
+        sp = spec.get(g["_name"]) or {}
+        same = [x for x in bridges if x["_name"] == g["_name"]]
+
+        def first(key):
+            # 同じ仕様名の熱橋の行で最初に書いてある値、無ければ 仕様: の値
+            for x in same:
+                if str(x.get(key) or "").strip():
+                    return str(x.get(key)).strip()
+            return str(sp.get(key) or "").strip()
+        wt[f"B{r}"] = g["_name"]
+        wt[f"C{r}"] = first("場所")
+        wt[f"D{r}"] = first("種類")
+        wt[f"E{r}"] = first("断熱の補強")
+        if g["_code"]:
+            wt[f"F{r}"] = g["_code"]
+            wt[f"I{r}"] = str(sp.get("出どころ") or "熱橋一覧 形状No. %s" % g["_code"])
+        else:
+            psi = gb.num(sp.get("psi"), f"仕様 {g['_name']} の psi")
+            if psi is not None:
+                wt[f"G{r}"] = psi
+            else:
+                gb.notes.append(f"熱橋 {g['_name']}: ψ が無い（計算書のその行は × になる）")
+            wt[f"I{r}"] = str(sp.get("出どころ", "") or "")
+
     # ---- 開口部リスト ----
     wo = wb["開口部リスト"]
     sky = {p for g in roofs for p in g["_sky"]}
@@ -241,7 +418,89 @@ def tsukuru(yaml_path, out):
     for g in d.get("居室") or []:
         if g.get("種別") == "住戸面積":
             room[str(g.get("住戸", "A"))] = gb.num(g.get("式"), "居室 住戸面積")
-    for unit, sheet in zip(units, shape["calc_names"]):
+    # ---- 仕様基準（外皮ルートが仕様の住戸） ----
+    for unit, b in shape["shiyou_rows"].items():
+        ws = wb["仕様基準"]
+        x, m = uinfo.get(unit) or {}, mo.get(unit) or {}
+        tn = x.get("住戸タイプ名") or m.get("住戸タイプ名")
+        if tn:
+            ws[f"E{b}"] = tn
+        parts = []
+        for g in [y for y in roofs if str(y.get("住戸", "A")) == unit]:
+            parts.append(("天井" if g.get("種別") == "天井" else "屋根", g.get("仕様"), "屋根・天井"))
+        for w in [y for y in walls if str(y.get("住戸", "A")) == unit]:
+            parts.append(("壁", w.get("仕様"), "壁"))
+        for f in [y for y in floors if str(y.get("住戸", "A")) == unit]:
+            if f["区分"] in ("床断熱", "外気床") and f.get("仕様"):
+                gai = f["区分"] == "外気床" or (f["_C"] or 0) >= 1
+                parts.append((gh.FG if gai else gh.FS_, f.get("仕様"), "床・基礎"))
+        for g in [y for y in perims if str(y.get("住戸", "A")) == unit]:
+            parts.append((gh.KG if (g["_C"] or 0) >= 1 else gh.KS, g.get("仕様") or "土間床外周", "床・基礎"))
+        seen, rows_ = set(), []
+        for part, name, grp in parts:
+            sp = spec.get(name) or {}
+            part = sp.get("部位区分") or part
+            if (part, name) in seen or not name:
+                continue
+            seen.add((part, name))
+            rows_.append((part, name, grp, sp))
+        if len(rows_) > gh.SKP:
+            gb.notes.append(f"仕様基準 {unit}: 部位が {gh.SKP} を超えた（{', '.join(n for _, n, _, _ in rows_[gh.SKP:])} は入れていない）")
+        kakou_mo = {"壁": m.get("断熱工法（壁）"), "屋根・天井": m.get("断熱工法（屋根・天井）")}
+        kakou_mo["床・基礎"] = kakou_mo["壁"]      # 木造・鉄骨造の床・基礎壁は、家の工法（充填・外張・内張）の行で見る
+        rc = base == "RC造"
+        for i, (part, name, grp, sp) in enumerate(rows_[:gh.SKP]):
+            r = b + 3 + i
+            stv = shiyou_kouzou(sp, name, base)
+            kk = kakou_mo.get(grp) or ""
+            kk = {"付加断熱（充填＋外張）": "充填断熱"}.get(kk, kk)
+            ok_rc = ("内断熱", "外断熱", "両面断熱")
+            if (stv == "鉄筋コンクリート造等") != (kk in ok_rc) or kk not in ok_rc + ("充填断熱", "外張断熱", "内張断熱"):
+                kk = ""                                    # 申し送りの工法が、この部位の構造の施工法に当たらないときは使わない
+            kk = sp.get("施工法") or kk
+            mat = (m.get("断熱材") or {}).get(part) or (m.get("断熱材") or {}).get(part.split("（")[0]) or ("", "")
+            vals = {"B": part, "C": name, "D": stv, "E": kk, "F": gb.num(sp.get("外装材の熱抵抗"), f"仕様 {name} 外装材の熱抵抗"),
+                    "G": sp.get("断熱材") or mat[0], "H": gb.num(sp.get("λ"), f"仕様 {name} λ"), "I": gb.num(sp.get("厚さ") or mat[1] or None, f"仕様 {name} 厚さ"),
+                    "J": gb.num(sp.get("R"), f"仕様 {name} R"), "N": str(sp.get("出どころ", "") or "")}
+            for col, v in vals.items():
+                if v not in (None, ""):
+                    ws[f"{col}{r}"] = v
+            if routes[unit] == "断熱材の熱抵抗" and vals["J"] is None and (vals["H"] is None or vals["I"] is None):
+                gb.notes.append(f"仕様基準 {unit} {name}: 断熱材の熱抵抗 R が出ない（仕様 に R か λ と厚さを書く）")
+            if not kk and stv != "鉄骨造" and (stv == "鉄筋コンクリート造等" or routes[unit] == "断熱材の熱抵抗"):
+                gb.notes.append(f"仕様基準 {unit} {name}: 断熱材の施工法が空（仕様 に 施工法：内断熱／外断熱／両面断熱／充填断熱／外張断熱／内張断熱）")
+        ops = []
+        for w in [y for y in walls if str(y.get("住戸", "A")) == unit]:
+            for pp in w["_open"]:
+                ops.append((pp, w["方位"]))
+        for g in [y for y in roofs if str(y.get("住戸", "A")) == unit]:
+            for pp in g["_sky"]:
+                ops.append((pp, ""))
+        seen = []
+        for pp, hoi in ops:
+            if pp not in [q for q, _ in seen]:
+                seen.append((pp, hoi))
+        if len(seen) > gh.SKO:
+            gb.notes.append(f"仕様基準 {unit}: 開口部が {gh.SKO} を超えた（{', '.join(q for q, _ in seen[gh.SKO:])} は入れていない）")
+        for i, (pp, hoi) in enumerate(seen[:gh.SKO]):
+            r = b + 4 + gh.SKP + i
+            o = opn.get(pp) or {}
+            ws[f"B{r}"] = pp
+            if o.get("ひさし"):
+                ws[f"J{r}"] = str(o.get("ひさし"))
+            if hoi == "北":
+                ws[f"K{r}"] = "北±22.5度"
+            ws[f"N{r}"] = str(o.get("出どころ", "") or "")
+        h = b + 3 + gh.SKP + gh.SKO + 2
+        nk = x.get("構造熱橋部") or {}
+        if nk:
+            for col, key in (("C", "有無"), ("D", "施工法"), ("E", "範囲"), ("F", "R"), ("N", "出どころ")):
+                if nk.get(key) not in (None, ""):
+                    ws[f"{col}{h}"] = nk.get(key)
+        elif rc:
+            gb.notes.append(f"仕様基準 {unit}: RC 造等の構造熱橋部の断熱補強（住戸: の 構造熱橋部: {{有無, 施工法, 範囲, R}}）が無い")
+
+    for unit, sheet in zip(shape["perf"], shape["calc_names"]):
         wc = wb[sheet]
         if room.get(unit) is not None:
             wc["V3"] = round(room[unit], 2)
@@ -276,6 +535,10 @@ def tsukuru(yaml_path, out):
                 add(B="H(下)", C="基礎等", D="土間床（面積）", E="土間床の面積（熱損失は外周の ψ）", G=1.0, K=f["_A"], U=0, AH=f.get("出どころ", ""))
             elif f["区分"] == "界床":
                 gb.notes.append(f"住戸 {unit} 界床 {f.get('階', '')}: 計算書に入れていない（扱いを確かめて行を足す）")
+        for g in [x for x in bridges if str(x.get("住戸", "A")) == unit]:
+            hoi = HOI_EN.get(g.get("方位"), "")
+            add(B=hoi or None, C="熱橋部", D=g["_name"], E=" ".join(str(x) for x in (g.get("階"), g.get("方位"), g.get("場所") or "熱橋") if x),
+                F="外気" if (g["_C"] or 0) >= 1 else "床下", G=g["_C"], S=g["_L"], T=g["_r"], X=None if hoi else "×", AH=g.get("出どころ", ""))
         for g in [x for x in perims if str(x.get("住戸", "A")) == unit]:
             add(C="基礎等", D=g.get("仕様") or "土間床外周", E="土間床の外周部 " + str(g.get("隣接", "")), G=g["_C"], S=g["_L"], X="×", AH=g.get("出どころ", ""))
         if len(rows) > gh.N1 - gh.N0 + 1:
@@ -286,10 +549,11 @@ def tsukuru(yaml_path, out):
                 if val is not None and val != "":
                     wc[f"{col}{r}"] = val
     wb.save(out)
-    print("保存:", out, "（住戸", len(units), "・計算書のシート", "・".join(shape["calc_names"]), "）")
+    print("保存:", out, "（住戸", len(units), "・計算書のシート", "・".join(shape["calc_names"]) or "なし",
+          ("・仕様基準の住戸 " + "・".join(shape["shiyou_rows"])) if shape["shiyou_rows"] else "", "）")
     if gb.notes:
         print("要確認（自動）:")
-        for e in gb.notes:
+        for e in dict.fromkeys(gb.notes):
             print("  " + e)
 
 
@@ -305,7 +569,7 @@ def pdf(xlsx, out_pdf, shitagaki=False):
         sys.exit("表紙の " + "・".join(aki) + " が空（Excel の表紙に入れてから PDF にする。下書きなら --shitagaki）")
     js = os.path.splitext(out_pdf)[0] + "_値.json"
     ps1 = os.path.join(HERE, "gaihi_keisansho_pdf.ps1")
-    r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps1,
+    r = hidden_desk.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps1,
                         "-In", os.path.abspath(xlsx), "-Out", os.path.abspath(out_pdf), "-Json", os.path.abspath(js)],
                        capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0 or not os.path.exists(out_pdf):
@@ -314,6 +578,9 @@ def pdf(xlsx, out_pdf, shitagaki=False):
     os.remove(js)
     print("保存:", out_pdf)
     for v in vals:
+        if v.get("ルート") is not None:
+            print(f"  {v['住戸']}：仕様基準（{v['ルート'] or 'ルートが空'}）・{v['判定']}")
+            continue
         print(f"  {v['住戸']}：UA {v['UA']}（{v['UA判定']}）・ηAC {v['ηAC']}（{v['ηAC判定']}）・ηAH {v['ηAH']}（参考）・引き当てできない行 {v['確認']}")
     return vals
 
@@ -321,7 +588,7 @@ def pdf(xlsx, out_pdf, shitagaki=False):
 def main():
     a = sys.argv[1:]
     if len(a) >= 3 and a[0] == "tsukuru":
-        tsukuru(a[1], a[2])
+        tsukuru(a[1], a[2], a[a.index("--moushiokuri") + 1] if "--moushiokuri" in a else None)
         if "--pdf" in a:
             pdf(a[2], a[a.index("--pdf") + 1], "--shitagaki" in a)
     elif len(a) >= 3 and a[0] == "pdf":

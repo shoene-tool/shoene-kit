@@ -27,13 +27,38 @@ try {
     for ($i = 1; $i -le 20; $i++) { $v = 5 + ($i - 1) * $d[1] + 1; if ([string]$s.Range("B$v").Text -ne "") { $k = $i } }
     if ($k -gt 0) { $keep[$d[0]] = "`$A`$1:`$" + $d[2] + "`$" + (4 + $k * $d[1] - 1) }
   }
-  foreach ($d in @(@("部位リスト_基礎", "M", 45, "B"), @("熱橋リスト", "G", 65, "B"), @("開口部リスト", "U", 105, "A"))) {
+  foreach ($d in @(@("部位リスト_基礎", "M", 45, "B"), @("熱橋リスト", "I", 65, "B"), @("開口部リスト", "U", 105, "A"))) {
     $s = $wb.Worksheets.Item($d[0])
     $n = Last-Row $s $d[3] 6 $d[2]
     if ($n -gt 0) { $keep[$d[0]] = "`$A`$1:`$" + $d[1] + "`$$n"; $s.Range("A6:" + $d[1] + "$n").Rows.AutoFit() | Out-Null }
   }
   $n = Last-Row $wb.Worksheets.Item("部位別の熱貫流率") "A" 6 400
   if ($n -gt 0) { $wb.Worksheets.Item("部位別の熱貫流率").Range("A6:J$n").Rows.AutoFit() | Out-Null }
+  # 熱橋一覧は、熱橋リストで形状No. を使ったときに出す（ψ の出どころの表）
+  if ($keep.ContainsKey("熱橋リスト")) {
+    $s = $wb.Worksheets.Item("熱橋リスト"); $useNk = $false
+    for ($r = 6; $r -le 65; $r++) { if ([string]$s.Range("F$r").Text -ne "" -or ([string]$s.Range("B$r").Text -match "^熱橋[①-⑱]")) { $useNk = $true; break } }
+    if ($useNk) { $keep["熱橋一覧"] = "`$A`$1:`$I`$28" }
+  }
+  # 仕様基準（外皮ルートが仕様の住戸）：使っていない部位・開口部・構造熱橋部の行は出さない
+  $spec = @()
+  $hasSk = $false
+  foreach ($s in $wb.Worksheets) { if ($s.Name -eq "仕様基準") { $hasSk = $true } }
+  if ($hasSk) {
+    $s = $wb.Worksheets.Item("仕様基準")
+    $n = Last-Row $s "A" 5 3000
+    if ($n -gt 0) {
+      $keep["仕様基準"] = "`$A`$1:`$N`$$n"
+      for ($r = 5; $r -le $n; $r++) {
+        $q = [string]$s.Range("Q$r").Text
+        if (($q -eq "部" -and [string]$s.Range("C$r").Text -eq "") -or ($q -eq "開" -and [string]$s.Range("B$r").Text -eq "")) { $s.Rows($r).Hidden = $true }
+        if ($q -eq "熱" -and [string]$s.Range("C$r").Text -eq "") { $s.Rows($r).Hidden = $true; $s.Rows($r - 1).Hidden = $true }
+        if ([string]$s.Range("A$r").Text -eq "住戸名") {
+          $spec += [ordered]@{ "シート" = "仕様基準"; "住戸" = [string]$s.Range("C$r").Text; "ルート" = [string]$s.Range("H$r").Text; "判定" = [string]$s.Range("L$r").Text }
+        }
+      }
+    }
+  }
   $calc = @()
   foreach ($s in $wb.Worksheets) {
     if ($s.Name -like "計算書_*") {
@@ -52,7 +77,7 @@ try {
     }
   }
   # 作る人向けの注（「（作る人へ）」で始まる行）と、入力の列（値は右の「採用」の列に出る）は出さない（gaihi_hinagata.py の MAKER・HIDE_*）
-  $hideCols = @{ "結果一覧" = @("B", "M"); "部位別の熱貫流率" = @("J"); "開口部リスト" = @("K"); "部位リスト_基礎" = @("H", "J") }
+  $hideCols = @{ "仕様基準" = @("O", "P", "Q"); "熱橋リスト" = @("G"); "結果一覧" = @("B", "M"); "部位別の熱貫流率" = @("J"); "開口部リスト" = @("K"); "部位リスト_基礎" = @("H", "J") }
   foreach ($s in $wb.Worksheets) {
     if (-not $keep.ContainsKey($s.Name)) { continue }
     for ($r = 2; $r -le 9; $r++) { if (([string]$s.Range("A$r").Text).StartsWith("（作る人へ）")) { $s.Rows($r).Hidden = $true } }
@@ -72,6 +97,7 @@ try {
     } else { $s.Visible = 0; "出さない " + $s.Name }
   }
   $vals = @()
+  foreach ($e in $spec) { $vals += $e }
   foreach ($s in $calc) {
     $vals += [ordered]@{ "シート" = $s.Name; "住戸" = [string]$s.Range("L3").Text; "UA" = [string]$s.Range("C5").Text; "ηAC" = [string]$s.Range("H5").Text;
       "ηAH" = [string]$s.Range("L5").Text; "UA判定" = [string]$s.Range("Q5").Text; "ηAC判定" = [string]$s.Range("V5").Text; "確認" = [string]$s.Range("V4").Text;

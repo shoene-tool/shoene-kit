@@ -24,6 +24,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+sys.path.insert(0, os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts")))
+import hidden_desk  # noqa: E402  見えないデスクトップで Office を動かす（「発行中…」の窓を出さない）
 
 sys.dont_write_bytecode = True
 
@@ -72,7 +74,7 @@ def by_word(src, dst):
         return False, None, "Word は Windows だけ"
     env = dict(os.environ, SHOENE_WORD_SRC=os.path.abspath(src), SHOENE_WORD_DST=os.path.abspath(dst))
     try:
-        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", PS],
+        r = hidden_desk.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", PS],
                            capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=300)
     except Exception as e:
         return False, None, f"Word を動かせない：{e}"

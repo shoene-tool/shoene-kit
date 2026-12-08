@@ -1,10 +1,10 @@
 {
   "name": "shoene-kit",
   "owner": { "name": "省エネ計算 自動ツール 配布元" },
-  "description": "Shoene Tool（ベータ版）：省エネ計算（拾い図・外皮計算・一次エネルギー計算）の Claude Code プラグイン。ライセンスキーが無いと動きません（キーは配布元から）。",
+  "description": "Shoene Tool（ベータ版）：省エネ計算（拾い図・外皮計算書・一次エネルギー計算）の Claude Code プラグイン。ライセンスキーが無いと動きません（キーは配布元から）。",
   "plugins": [
-    { "name": "shoene-kyotsu", "source": "./plugins/shoene-kyotsu", "description": "Shoene Tool（ベータ版）土台（どのプランでも必ず最初に入れる）：拾い図・集計表入力・WEBプログラム操作・メール作成・設定・更新確認・ライセンス" },
-    { "name": "shoene-jutaku", "source": "./plugins/shoene-jutaku", "description": "住宅プラン：外皮計算（WEBプログラム）と一次エネルギー計算（WEBプロ住宅版）" },
-    { "name": "shoene-hijutaku", "source": "./plugins/shoene-hijutaku", "description": "非住宅プラン：モデル建物法・標準入力法（WEBPRO 非住宅版）の入力シートと PAL*" }
+    { "name": "shoene-kyotsu", "source": "./plugins/shoene-kyotsu", "description": "Shoene Tool（ベータ版）土台（どのプランでも最初に入れる）：図面から拾い図を作る・公的な計算プログラムの操作・メールの下書き・初めの設定・更新の確認" },
+    { "name": "shoene-jutaku", "source": "./plugins/shoene-jutaku", "description": "住宅プラン：拾い図の数値からオリジナルの外皮計算書（UA・ηAC）を作る・一次エネルギー計算（WEBプロ住宅版）" },
+    { "name": "shoene-hijutaku", "source": "./plugins/shoene-hijutaku", "description": "非住宅プラン：モデル建物法・標準入力法（WEBPRO 非住宅版）の入力シートを作り、PAL*・BEI を計算する" }
   ]
 }

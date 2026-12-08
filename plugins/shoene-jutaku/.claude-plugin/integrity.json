@@ -1,21 +1,23 @@
 {
  "plugin": "shoene-jutaku",
- "version": "1.0.7",
+ "version": "1.0.8",
  "files": {
   ".claude-plugin/icon.png": "945de6037a7510d31afdba4abda88572e77d9ea0dfc146edb0db3bc059324522",
-  ".claude-plugin/plugin.json": "04f77a52c1962afb6901017621c99be32a911578106f2024c8249b2fc0259986",
-  "skills/gaihi-jutaku/SKILL.md": "6e2c31878ab42bc5bc14b1ec9472319483d0491134dfff8d50e11c6083123222",
-  "skills/gaihi-jutaku/references/入力シートと部位の決まり.md": "e4558f74353f212bdb85b68f3672532e23443bbf17d9ed23b50fbb710dfde94a",
+  ".claude-plugin/plugin.json": "7c323dba7be886df1adcb0a65cf2d24384eaef2d800dbde767e1ca37305ac768",
+  "skills/gaihi-jutaku/SKILL.md": "28c9a65724bef49a4aa4d459e7c84d84996a6864d2468e3a7f5dfef5e3cb7269",
+  "skills/gaihi-jutaku/references/入力シートと部位の決まり.md": "ced5a48104e4d3bc14e89b469817a74d8e1c977d6bf3cbd12302471eaf9e7ac3",
   "skills/gaihi-jutaku/scripts/gaihi_build.py": "4d0f598aa9207f21d6fc478db5c61cde4454f6bf3b3c5fd36e18cf5e7892416a",
-  "skills/gaihi-jutaku/scripts/gaihi_hinagata.py": "d41efb7ee40ee351752bbad77ddc0df137fe0202d7513c2c4060406e0e1342c9",
-  "skills/gaihi-jutaku/scripts/gaihi_keisansho.py": "7d3457ba4aaeae0c03b6654ec17aaa9a2eb86e5efd5084de5dbeacc9a710235f",
-  "skills/gaihi-jutaku/scripts/gaihi_keisansho_pdf.ps1": "3cb09498be3da6b96c4c93a6352275d43a6feba2a6090835ef3e0baa673186ae",
+  "skills/gaihi-jutaku/scripts/gaihi_hinagata.py": "e7f55beec9a9d3e3369a7b98b01a086e15ddbd26b97c8b1871bae0d789503215",
+  "skills/gaihi-jutaku/scripts/gaihi_keisansho.py": "1410b4ac92c670af1b5d72953fa1e98eec1550a2a7534d4e1379b29f86822742",
+  "skills/gaihi-jutaku/scripts/gaihi_keisansho_pdf.ps1": "832cbbe097f6fd23ee151d8559fb322e6581c747db390c15f5c48add7a746420",
   "skills/gaihi-jutaku/scripts/gaihi_pdf.py": "f236d0f45f549b1246c0e0c42583854dae8b98a89e06d803928158a551870b2a",
+  "skills/gaihi-jutaku/scripts/hidden_desk.py": "cf2100607d6ff6422d750807f951ecb5e38fd96766bd4fba369a45dcf53f3dac",
+  "skills/gaihi-jutaku/scripts/moushiokuri_sheet.py": "67da0e9ac3af870b3bfe0f95bc46730dab82b3c8e7ebea137c5c0a9096057f03",
   "skills/gaihi-jutaku/scripts/netsukyo_xlsx.py": "df1e113500a9227e2ecc4e152630c371a9703d89c4cd44d5cece668608ef7023",
   "skills/gaihi-jutaku/scripts/upwhfrate_pdf.ps1": "a42d1289153262bc118907ab64644d13058620ea04d2266445a8535c0724264d",
   "skills/ichiji-jutaku/SKILL.md": "e4229a223bf510c93a43421033b84df557be75f6aee7da8717f651f4da010c16",
   "skills/ichiji-jutaku/references/設備の根拠と入力の決まり.md": "9ee6304151ed3c16a28f6ad8095396a772cc0f44217bac6dfbf0240104969f2b",
   "skills/ichiji-jutaku/設備入力_例.yaml": "e8c7cce662efc32c116f68f8fd6df20d898caef59268bfa306085860af13343c"
  },
- "sig": "qvdpMPbfO9/CF/DVZe6jGNSZPW1lsMlLIuwFcFfTpxAfkfibEUHIU8KvBi7Y59hxVO4lQQmFPvYLXNmeVu7NDA=="
+ "sig": "F0uFOTPITKwGt3z/zS+c54huXRB3OvfB2p2zlq2IUF5LPOUf6JaEBAt3ldckdilxvF6r1NwV3rFefGBx8L6NBA=="
 }

@@ -44,6 +44,7 @@ sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..", "..", "..", "script
 import kaku_docx  # noqa: E402
 import konkyo  # noqa: E402
 import naiyou  # noqa: E402
+import hidden_desk  # noqa: E402  見えないデスクトップで Office を動かす（「発行中…」の窓を出さない）
 
 OUT_SUB = "01_書類"
 YOUTO = ("非住宅建築物", "一戸建ての住宅", "共同住宅等", "複合建築物")
@@ -578,7 +579,7 @@ def save_excel(form, writes, out, shrink=False):
     try:
         if os.path.exists(out):
             os.remove(out)
-        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", PS_WRITE, form, out, js],
+        r = hidden_desk.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", PS_WRITE, form, out, js],
                            capture_output=True, timeout=300)
     finally:
         os.remove(js)

@@ -111,6 +111,49 @@ def num_of(t):
     return int(s) if s.isdigit() else None
 
 
+def dim_numbers(words):
+    """図面の寸法の数字の集まり。縦書きの寸法も拾う：
+    - 縦長の1語（下から上へ書いた寸法は「005,4」のように逆に読めることがある）は、逆から読んだ数も足す。
+    - 1字ずつに分かれた縦書き（「4」「,」「5」「0」「0」が縦に並ぶ）は、上から・下からつないだ数を足す。"""
+    out = {}
+    for x0, y0, x1, y1, t in words:
+        n = num_of(t)
+        if n is not None:
+            out.setdefault(n, "横")
+        if re.fullmatch(r"[0-9,，]{3,}", t) and (y1 - y0) > (x1 - x0) * 1.5:
+            r = num_of(t[::-1])
+            if r is not None:
+                out.setdefault(r, "縦")
+    singles = sorted(((x0 + x1) / 2, y0, y1, t) for x0, y0, x1, y1, t in words if re.fullmatch(r"[0-9,，]", t))
+    used = set()
+    for i, (cx, ya, yb, t) in enumerate(singles):
+        if i in used:
+            continue
+        col = [(ya, yb, t)]
+        used.add(i)
+        for j in range(i + 1, len(singles)):
+            if j in used:
+                continue
+            cx2, ya2, yb2, t2 = singles[j]
+            if abs(cx2 - cx) <= 1.5:
+                col.append((ya2, yb2, t2))
+                used.add(j)
+        col.sort()
+        run = [col[0]]
+        for c in col[1:] + [None]:
+            if c is not None and c[0] - run[-1][1] <= (run[-1][1] - run[-1][0]) * 0.8:
+                run.append(c)
+                continue
+            txt = "".join(x[2] for x in run)
+            for v in (txt, txt[::-1]):
+                n = num_of(v)
+                if n is not None and len(str(n)) >= 3:
+                    out.setdefault(n, "縦")
+            if c is not None:
+                run = [c]
+    return out
+
+
 def cmd_lines(pdf):
     segs, words, (W, H) = read_page(pdf)
     minlen = max(W, H) * 0.04
@@ -133,6 +176,9 @@ def cmd_lines(pdf):
     print("寸法の数字（3けた以上・中心の座標）：")
     for x0, y0, x1, y1, t in nums[:200]:
         print("  %s  (%.2f, %.2f)%s" % (t, (x0 + x1) / 2, (y0 + y1) / 2, "  縦書き" if (y1 - y0) > (x1 - x0) * 1.5 else ""))
+    tate = sorted(n for n, k in dim_numbers(words).items() if k == "縦" and len(str(n)) >= 3)
+    if tate:
+        print("縦書きの寸法の候補（逆から読んだ・1字ずつをつないだ数。画像で照らして使う）：" + "・".join("{:,}".format(n) for n in tate[:60]))
     grid = [w for w in words if re.fullmatch(r"[XYxyＸＹ][0-9０-９]{1,2}", w[4])]
     if grid:
         print("通り芯の記号：", "・".join("%s (%.1f, %.1f)" % (t, (a + c) / 2, (b + d) / 2) for a, b, c, d, t in grid[:40]))
@@ -876,7 +922,7 @@ def draw_houi(dr, spec, rows):
 
 def check_dims(rows, polys, words):
     """外周の幅・奥行き（mm）が、図面に書かれた寸法の数字にあるか。"""
-    nums = {num_of(w[4]) for w in words if num_of(w[4]) is not None}
+    nums = set(dim_numbers(words))
     msgs = []
     for k, poly in enumerate(polys, 1):
         xs, ys = [p[0] for p in poly], [p[1] for p in poly]
@@ -884,7 +930,15 @@ def check_dims(rows, polys, words):
             v = int(round(v))
             if not nums:
                 continue
-            msgs.append(("外周 %d の%s %d mm：図面の寸法に%s" % (k, name, v, "ある" if v in nums else "見つからない（寸法の足し算か角の位置を見直す）"), v in nums))
+            if v in nums:
+                msgs.append(("外周 %d の%s %d mm：図面の寸法にある" % (k, name, v), True))
+                continue
+            big = sorted(n for n in nums if 100 <= n < v)
+            pair = next(("{:,}＋{:,}".format(a, v - a) for a in reversed(big) if v - a <= a and (v - a) in nums), "")
+            if pair:
+                msgs.append(("外周 %d の%s %d mm：図面の寸法の %s で合う（出っ張り・へこみの分。画像で確かめる）" % (k, name, v, pair), True))
+            else:
+                msgs.append(("外周 %d の%s %d mm：図面の寸法に見つからない（寸法の足し算か角の位置を見直す）" % (k, name, v), False))
     return msgs
 
 
@@ -972,6 +1026,13 @@ def cmd_make(spec_path, base_pdf, outdir):
         t[1] += r["正味"] or 0
     print("方位ごと：" + "・".join(("%s %.3f m" % (d, v[0])) + ("／正味 %.2f ㎡" % v[1] if kind != "なし" else "") for d, v in tot.items()))
     print("周の長さ %.3f m" % sum(r["長さm"] for r in rows))
+    kais = []
+    for r in rows:
+        if r["階"] and r["階"] not in kais:
+            kais.append(r["階"])
+    if len(kais) > 1:
+        print("階ごとの周の長さ：" + "・".join("%s %.3f m" % (k, sum(r["長さm"] for r in rows if r["階"] == k)) for k in kais)
+              + "（結果を伝えるときはこの数字を使う。自分で足し直さない）")
     for msg, ok in check_dims(rows, polys, words):
         print(("確かめ：" if ok else "注意：") + msg)
     edge_on_lines(rows, segs)

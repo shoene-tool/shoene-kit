@@ -1320,8 +1320,8 @@ def checkback_72_76(path_or_doc):
             n_ft += 1
             bw_ = (a.border or {}).get("width") or 0
             is_formula = ("＝" in c and ("㎡" in c or "m" in c)) and bw_ > 0
-            if list((a.colors or {}).get("stroke") or []) == [1.0, 1.0, 1.0] and not is_formula:
-                n_white += 1                 # 箱の地（/C）が白（枠付きの算定式の箱は白地にする決まり＝84 なので数えない）
+            if list((a.colors or {}).get("stroke") or []) == [1.0, 1.0, 1.0] and not is_formula and bw_ <= 0:
+                n_white += 1                 # ふち無しの札・寸法の地（/C）が白（ふちのある箱は白地にする決まり＝84・98② なので数えない）
             for m in UNIT_NAME.finditer(c):
                 units.add(m.group(1) or m.group(2))
             mN = re.search(r"住戸の数\s*([0-9]+)", c)     # 「住戸の数 24」の形（番号だけの札は住戸と数えられないため）

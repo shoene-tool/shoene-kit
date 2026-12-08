@@ -1,0 +1,90 @@
+﻿# 外皮計算書（gaihi_keisansho.py が作った Excel）を印刷した形の PDF にする。gaihi_keisansho.py pdf から呼ぶ。
+# Excel で計算し直し、使ったシート・使った行だけを、表紙から並びの順に1つの PDF にする。
+# 紙：住戸ごとの計算書（計算書_*）は A3 横、ほかは A4 縦。横は1頁の幅に合わせる。
+# 使い方・係数・使わない部位リストは出さない。作る人向けの注・入力の列・開口部リストの何も入れていない列は出さない。ブックは保存しない。
+# -Json に住戸ごとの UA・ηAC・ηAH・判定を書く。
+param([string]$In, [string]$Out, [string]$Json)
+$ErrorActionPreference = "Stop"
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$x = New-Object -ComObject Excel.Application
+$x.AutomationSecurity = 3; $x.DisplayAlerts = $false; $x.Visible = $false
+function Last-Row($s, $col, $r0, $r1) {
+  $last = 0
+  for ($r = $r0; $r -le $r1; $r++) { if ([string]$s.Range("$col$r").Text -ne "") { $last = $r } }
+  return $last
+}
+try {
+  $wb = $x.Workbooks.Open($In, 0, $true)
+  $x.CalculateFull()
+  $keep = @{}
+  $keep["表紙"] = "`$A`$1:`$I`$22"
+  $n = Last-Row $wb.Worksheets.Item("結果一覧") "B" 12 111
+  $keep["結果一覧"] = "`$A`$1:`$N`$" + [Math]::Max($n, 12)
+  $n = Last-Row $wb.Worksheets.Item("部位別の熱貫流率") "A" 6 400
+  if ($n -gt 0) { $keep["部位別の熱貫流率"] = "`$A`$1:`$J`$$n" }
+  foreach ($d in @(@("部位リスト_RC造", 21, "G"), @("部位リスト_鉄骨造", 21, "G"), @("部位リスト_木造", 23, "N"))) {
+    $s = $wb.Worksheets.Item($d[0]); $k = 0
+    for ($i = 1; $i -le 20; $i++) { $v = 5 + ($i - 1) * $d[1] + 1; if ([string]$s.Range("B$v").Text -ne "") { $k = $i } }
+    if ($k -gt 0) { $keep[$d[0]] = "`$A`$1:`$" + $d[2] + "`$" + (4 + $k * $d[1] - 1) }
+  }
+  foreach ($d in @(@("部位リスト_基礎", "M", 45, "B"), @("熱橋リスト", "G", 65, "B"), @("開口部リスト", "U", 105, "A"))) {
+    $s = $wb.Worksheets.Item($d[0])
+    $n = Last-Row $s $d[3] 6 $d[2]
+    if ($n -gt 0) { $keep[$d[0]] = "`$A`$1:`$" + $d[1] + "`$$n"; $s.Range("A6:" + $d[1] + "$n").Rows.AutoFit() | Out-Null }
+  }
+  $n = Last-Row $wb.Worksheets.Item("部位別の熱貫流率") "A" 6 400
+  if ($n -gt 0) { $wb.Worksheets.Item("部位別の熱貫流率").Range("A6:J$n").Rows.AutoFit() | Out-Null }
+  $calc = @()
+  foreach ($s in $wb.Worksheets) {
+    if ($s.Name -like "計算書_*") {
+      $n = Last-Row $s "A" 10 409
+      if ($n -gt 0) { $keep[$s.Name] = "`$A`$1:`$AI`$$n"; $calc += $s; $s.Range("A10:AI$n").Rows.AutoFit() | Out-Null }
+    }
+  }
+  # 開口部リスト：何も入れていない列（F〜U のうち入力の列）を隠す
+  if ($keep.ContainsKey("開口部リスト")) {
+    $s = $wb.Worksheets.Item("開口部リスト")
+    $n = Last-Row $s "A" 6 105
+    foreach ($c in @("F", "G", "I", "J", "M", "N", "O", "P", "Q", "R")) {
+      $used = $false
+      for ($r = 6; $r -le $n; $r++) { if ([string]$s.Range("$c$r").Text -ne "") { $used = $true; break } }
+      if (-not $used) { $s.Columns($c).Hidden = $true }
+    }
+  }
+  # 作る人向けの注（「（作る人へ）」で始まる行）と、入力の列（値は右の「採用」の列に出る）は出さない（gaihi_hinagata.py の MAKER・HIDE_*）
+  $hideCols = @{ "結果一覧" = @("B", "M"); "部位別の熱貫流率" = @("J"); "開口部リスト" = @("K"); "部位リスト_基礎" = @("H", "J") }
+  foreach ($s in $wb.Worksheets) {
+    if (-not $keep.ContainsKey($s.Name)) { continue }
+    for ($r = 2; $r -le 9; $r++) { if (([string]$s.Range("A$r").Text).StartsWith("（作る人へ）")) { $s.Rows($r).Hidden = $true } }
+    $cols = $hideCols[$s.Name]
+    if ($s.Name -like "計算書_*") { $cols = @("G", "K", "U", "AI") }
+    foreach ($c in $cols) { $s.Columns($c).Hidden = $true }
+  }
+  foreach ($s in $wb.Worksheets) {
+    if ($keep.ContainsKey($s.Name)) {
+      $ps = $s.PageSetup
+      $ps.PrintArea = $keep[$s.Name]
+      if ($s.Name -like "計算書_*") { $ps.PaperSize = 8; $ps.Orientation = 2 } else { $ps.PaperSize = 9; $ps.Orientation = 1 }
+      $ps.Zoom = $false; $ps.FitToPagesWide = 1; $ps.FitToPagesTall = $false
+      $ps.CenterHorizontally = $true
+      $ps.CenterFooter = "&""游ゴシック,標準""&P / &N"
+      "印刷する " + $s.Name + " " + $keep[$s.Name]
+    } else { $s.Visible = 0; "出さない " + $s.Name }
+  }
+  $vals = @()
+  foreach ($s in $calc) {
+    $vals += [ordered]@{ "シート" = $s.Name; "住戸" = [string]$s.Range("L3").Text; "UA" = [string]$s.Range("C5").Text; "ηAC" = [string]$s.Range("H5").Text;
+      "ηAH" = [string]$s.Range("L5").Text; "UA判定" = [string]$s.Range("Q5").Text; "ηAC判定" = [string]$s.Range("V5").Text; "確認" = [string]$s.Range("V4").Text;
+      "ΣA" = [string]$s.Range("C4").Text; "Σq" = [string]$s.Range("H4").Text }
+  }
+  # 計算書の上の枠の「引き当てできない行」は、0 なら出さない（値が無い行があるときだけ見える）
+  foreach ($s in $calc) {
+    if ([string]$s.Range("V4").Text -eq "0") {
+      $g = $s.Range("T4:W4"); $g.ClearContents() | Out-Null; $g.Borders.LineStyle = -4142; $g.Interior.ColorIndex = -4142; $g.FormatConditions.Delete() | Out-Null
+    }
+  }
+  $wb.ExportAsFixedFormat(0, $Out)
+  $wb.Close($false)
+  if ($Json) { ConvertTo-Json @($vals) | Out-File -Encoding utf8 $Json }
+} finally { $x.Quit(); [System.Runtime.InteropServices.Marshal]::ReleaseComObject($x) | Out-Null }
+"saved $Out"

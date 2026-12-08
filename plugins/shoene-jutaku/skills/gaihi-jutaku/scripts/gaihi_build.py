@@ -67,12 +67,9 @@ def fx(v):
     return s if s.startswith("=") else ("=" + s if any(c in s for c in "+-*/") else num(s, "値"))
 
 
-def main():
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    check = "--check" in sys.argv
-    if len(args) < 1 or (not check and len(args) < 2):
-        sys.exit(__doc__)
-    d = yaml.safe_load(open(args[0], encoding="utf-8")) or {}
+def parse(d):
+    """集計表入力（YAML を読んだ dict）を、開口部・外壁・床・屋根・土間床外周に分けて数にする。
+    誤りは errors、確かめることは notes に足す。外皮計算書（gaihi_keisansho.py）もこれを使う。"""
     spec = d.get("仕様") or {}
     kihon = d.get("基本情報") or {}
 
@@ -98,7 +95,7 @@ def main():
         if opn[k]["U"] is None:
             notes.append(f"開口部 {k}: U が空")
         if o.get("種別", "窓") == "窓" and opn[k]["η"] is None:
-            notes.append(f"開口部 {k}: η が空")
+            notes.append(f"開口部 {k}: η が空" + ("（ηg はある。外皮計算書は ηg×枠の係数で計算する）" if o.get("ηg") not in (None, "") else ""))
     used = {k: 0 for k in opn}
 
     def split_open(s, where):
@@ -122,7 +119,8 @@ def main():
             errors.append(f"{where}: 方位が {w.get('方位')!r}（{'/'.join(HOI)} のどれか）")
         L, H = num(w.get("長さ"), where + " 長さ"), num(w.get("高さ"), where + " 高さ")
         ops = split_open(w.get("開口部"), where)
-        gross = None if L is None or H is None else round(L * H, 2)
+        A_ = num(w.get("面積"), where + " 面積")    # CAD求積などの面積をそのまま（長さ×高さより先）
+        gross = round(A_, 2) if A_ is not None else (None if L is None or H is None else round(L * H, 2))
         oa = sum(opn[p]["A"] or 0 for p in ops if p in opn)
         walls.append(dict(w, _L=L, _H=H, _gross=gross, _open=ops, _oa=round(oa, 2),
                           _net=None if gross is None else round(gross - oa, 2),
@@ -178,6 +176,17 @@ def main():
     for k, n in used.items():
         if n == 0:
             notes.append(f"開口部 {k}: どの壁・屋根にも付いていない")
+
+    return kihon, spec, opn, walls, floors, roofs, perims
+
+
+def main():
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    check = "--check" in sys.argv
+    if len(args) < 1 or (not check and len(args) < 2):
+        sys.exit(__doc__)
+    d = yaml.safe_load(open(args[0], encoding="utf-8")) or {}
+    kihon, spec, opn, walls, floors, roofs, perims = parse(d)
 
     if errors:
         print("誤り:"); [print("  " + e) for e in errors]

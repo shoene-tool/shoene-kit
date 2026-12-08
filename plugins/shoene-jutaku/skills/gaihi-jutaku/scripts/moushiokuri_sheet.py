@@ -71,8 +71,14 @@ def _wb_template(units):
             x.alignment = Alignment(wrap_text=True, vertical="center")
             sh.column_dimensions[openpyxl.utils.get_column_letter(c)].width = w
         sh.cell(6, 1, "共通入力" if common else "").font = Font(name=font, size=10)
+        # 字は必ずセルの幅に収める：長い文を書く列（申し送り）は折り返し、ほかは縮小して全体を表示
+        fit = [Alignment(wrap_text=True, vertical="center") if "申し送り" in h else Alignment(shrink_to_fit=True, vertical="center") for h in heads]
         for c, v in enumerate(example, 1):
             sh.cell(7, c, v).font = ex
+            sh.cell(7, c).alignment = fit[c - 1]
+        for r in range(6, last + 1):
+            for c in range(1, len(heads) + 1):
+                sh.cell(r, c).alignment = fit[c - 1]
         for r in range(6 if common else FIRST, last + 1):
             for c in range(2 if common else 1, len(heads) + 1):
                 sh.cell(r, c).fill = inp

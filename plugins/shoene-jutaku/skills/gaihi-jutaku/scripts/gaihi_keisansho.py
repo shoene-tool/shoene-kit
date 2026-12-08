@@ -53,6 +53,7 @@ sys.path.insert(0, HERE)
 import gaihi_build as gb  # noqa: E402
 import gaihi_hinagata as gh  # noqa: E402
 import hidden_desk  # noqa: E402  見えないデスクトップで Office を動かす（「発行中…」の窓を出さない）
+import sou_zu  # noqa: E402  部位の層の図
 
 HOI_EN = {"北": "N", "北東": "NE", "東": "E", "南東": "SE", "南": "S", "南西": "SW", "西": "W", "北西": "NW"}
 
@@ -301,6 +302,16 @@ def tsukuru(yaml_path, out, moushiokuri=None):
             kind = "天井" if g.get("種別") == "天井" else "屋根"
             use.setdefault(g["仕様"], (kind, "小屋裏" if kind == "天井" else "外気"))
     count = {"RC造": 0, "鉄骨造": 0, "木造": 0}
+
+    def zu(ws, layers, anchor, w=sou_zu.PX_W):
+        # 部位の層の図（sou_zu.py）を層の表の右に貼る。描けなければ注に書く
+        if not layers:
+            return
+        data = sou_zu.png([(x[0], x[2] if len(x) > 2 else None) for x in layers[:gh.NL]])
+        if data is None:
+            gb.notes.append("層の図：PyMuPDF が無いので部位リストに層の図を入れていない（python -m pip install pymupdf）")
+            return
+        ws.add_image(sou_zu.xl_image(data, anchor, w))
     for name, (kind, out_side) in use.items():
         if not name:
             continue
@@ -322,6 +333,7 @@ def tsukuru(yaml_path, out, moushiokuri=None):
             for j, lay in enumerate(layers[:gh.NL]):
                 r = b + 4 + j
                 ws[f"B{r}"], ws[f"C{r}"], ws[f"D{r}"], ws[f"N{r}"] = lay[0], lay[1], lay[2], src
+            zu(ws, layers, f"O{b + 4}", 100)
             if u is not None and not layers:
                 ud = b + 3 + gh.NL + 6
                 ws[f"E{ud}"], ws[f"N{ud}"] = u, src
@@ -333,6 +345,7 @@ def tsukuru(yaml_path, out, moushiokuri=None):
             for j, lay in enumerate(layers[:gh.NL]):
                 r = b + 3 + j
                 ws[f"B{r}"], ws[f"C{r}"], ws[f"D{r}"], ws[f"G{r}"] = lay[0], lay[1], lay[2], src
+            zu(ws, layers, f"H{b + 3}")
             if u is not None and not layers:
                 ud = b + 2 + gh.NL + 6
                 ws[f"F{ud}"], ws[f"G{ud}"] = u, src
@@ -354,6 +367,15 @@ def tsukuru(yaml_path, out, moushiokuri=None):
         if psi is not None:
             wf[f"H{r}"] = psi
         wf[f"M{r}"] = str(sp.get("出どころ", "") or "")
+        pos_t = str(sp.get("断熱の位置") or sp.get("施工法") or "").strip()
+        if pos_t:
+            wf[f"E{r}"] = pos_t
+        if sp.get("断熱材"):
+            wf[f"F{r}"] = str(sp.get("断熱材"))
+        kz = sou_zu.kiso_png(sou_zu.kiso_pos(pos_t))           # イメージ図（N 列）
+        if kz is not None:
+            wf.row_dimensions[r].height = 76
+            wf.add_image(sou_zu.xl_kiso(kz, f"N{r}", 98))
 
     # ---- 熱橋リスト（使った熱橋だけ。形状No. は熱橋一覧から ψ を引く） ----
     wt = wb["熱橋リスト"]
@@ -548,6 +570,9 @@ def tsukuru(yaml_path, out, moushiokuri=None):
             for col, val in kw.items():
                 if val is not None and val != "":
                     wc[f"{col}{r}"] = val
+    auto = {"部位リスト_基礎": range(gh.FB0, gh.FB1 + 1), "熱橋リスト": range(gh.TB0, gh.TB1 + 1), "開口部リスト": range(gh.O0, gh.O1 + 1)}
+    for ws_ in wb.worksheets:                                  # 字は必ずセルの幅に収める（長い文は折り返す）
+        gh.fit_text(ws_, range(gh.N0, gh.N1 + 1) if ws_.title.startswith("計算書_") else auto.get(ws_.title, ()))
     wb.save(out)
     print("保存:", out, "（住戸", len(units), "・計算書のシート", "・".join(shape["calc_names"]) or "なし",
           ("・仕様基準の住戸 " + "・".join(shape["shiyou_rows"])) if shape["shiyou_rows"] else "", "）")

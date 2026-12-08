@@ -22,24 +22,23 @@ try {
   $keep["結果一覧"] = "`$A`$1:`$N`$" + [Math]::Max($n, 12)
   $n = Last-Row $wb.Worksheets.Item("部位別の熱貫流率") "A" 6 400
   if ($n -gt 0) { $keep["部位別の熱貫流率"] = "`$A`$1:`$J`$$n" }
-  foreach ($d in @(@("部位リスト_RC造", 21, "G"), @("部位リスト_鉄骨造", 21, "G"), @("部位リスト_木造", 23, "N"))) {
+  foreach ($d in @(@("部位リスト_RC造", 21, "H"), @("部位リスト_鉄骨造", 21, "H"), @("部位リスト_木造", 23, "O"))) {
     $s = $wb.Worksheets.Item($d[0]); $k = 0
     for ($i = 1; $i -le 20; $i++) { $v = 5 + ($i - 1) * $d[1] + 1; if ([string]$s.Range("B$v").Text -ne "") { $k = $i } }
     if ($k -gt 0) { $keep[$d[0]] = "`$A`$1:`$" + $d[2] + "`$" + (4 + $k * $d[1] - 1) }
   }
-  foreach ($d in @(@("部位リスト_基礎", "M", 45, "B"), @("熱橋リスト", "I", 65, "B"), @("開口部リスト", "U", 105, "A"))) {
+  foreach ($d in @(@("部位リスト_基礎", "N", 45, "B"), @("熱橋リスト", "I", 65, "B"), @("開口部リスト", "U", 105, "A"))) {
     $s = $wb.Worksheets.Item($d[0])
     $n = Last-Row $s $d[3] 6 $d[2]
-    if ($n -gt 0) { $keep[$d[0]] = "`$A`$1:`$" + $d[1] + "`$$n"; $s.Range("A6:" + $d[1] + "$n").Rows.AutoFit() | Out-Null }
+    if ($n -gt 0) {
+      $keep[$d[0]] = "`$A`$1:`$" + $d[1] + "`$$n"; $s.Range("A6:" + $d[1] + "$n").Rows.AutoFit() | Out-Null
+      if ($d[0] -eq "部位リスト_基礎") { for ($r = 6; $r -le $n; $r++) { if ($s.Rows($r).RowHeight -lt 76) { $s.Rows($r).RowHeight = 76 } } }   # イメージ図の高さ
+    }
   }
   $n = Last-Row $wb.Worksheets.Item("部位別の熱貫流率") "A" 6 400
   if ($n -gt 0) { $wb.Worksheets.Item("部位別の熱貫流率").Range("A6:J$n").Rows.AutoFit() | Out-Null }
-  # 熱橋一覧は、熱橋リストで形状No. を使ったときに出す（ψ の出どころの表）
-  if ($keep.ContainsKey("熱橋リスト")) {
-    $s = $wb.Worksheets.Item("熱橋リスト"); $useNk = $false
-    for ($r = 6; $r -le 65; $r++) { if ([string]$s.Range("F$r").Text -ne "" -or ([string]$s.Range("B$r").Text -match "^熱橋[①-⑱]")) { $useNk = $true; break } }
-    if ($useNk) { $keep["熱橋一覧"] = "`$A`$1:`$I`$28" }
-  }
+  # 熱橋一覧（元の様式のまま）は、熱橋リストを出すときにそのうしろに出す
+  if ($keep.ContainsKey("熱橋リスト")) { $keep["熱橋一覧"] = "`$A`$1:`$I`$27" }
   # 仕様基準（外皮ルートが仕様の住戸）：使っていない部位・開口部・構造熱橋部の行は出さない
   $spec = @()
   $hasSk = $false
@@ -75,6 +74,10 @@ try {
       for ($r = 6; $r -le $n; $r++) { if ([string]$s.Range("$c$r").Text -ne "") { $used = $true; break } }
       if (-not $used) { $s.Columns($c).Hidden = $true }
     }
+    $s.Columns("K").Hidden = $true
+    $sum = 0
+    for ($k = 1; $k -le 20; $k++) { if (-not $s.Columns($k).Hidden) { $sum += $s.Columns($k).ColumnWidth } }
+    if ($sum + $s.Columns("U").ColumnWidth -lt 100) { $s.Columns("U").ColumnWidth = 100 - $sum }   # 隠した幅を参照元に足して、ほかのシートと同じ幅にそろえる
   }
   # 作る人向けの注（「（作る人へ）」で始まる行）と、入力の列（値は右の「採用」の列に出る）は出さない（gaihi_hinagata.py の MAKER・HIDE_*）
   $hideCols = @{ "仕様基準" = @("O", "P", "Q"); "熱橋リスト" = @("G"); "結果一覧" = @("B", "M"); "部位別の熱貫流率" = @("J"); "開口部リスト" = @("K"); "部位リスト_基礎" = @("H", "J") }
@@ -99,14 +102,14 @@ try {
   $vals = @()
   foreach ($e in $spec) { $vals += $e }
   foreach ($s in $calc) {
-    $vals += [ordered]@{ "シート" = $s.Name; "住戸" = [string]$s.Range("L3").Text; "UA" = [string]$s.Range("C5").Text; "ηAC" = [string]$s.Range("H5").Text;
-      "ηAH" = [string]$s.Range("L5").Text; "UA判定" = [string]$s.Range("Q5").Text; "ηAC判定" = [string]$s.Range("V5").Text; "確認" = [string]$s.Range("V4").Text;
+    $vals += [ordered]@{ "シート" = $s.Name; "住戸" = [string]$s.Range("L3").Text; "UA" = [string]$s.Range("C5").Text; "ηAC" = [string]$s.Range("C6").Text;
+      "ηAH" = [string]$s.Range("Q6").Text; "UA判定" = [string]$s.Range("L5").Text; "ηAC判定" = [string]$s.Range("L6").Text; "確認" = [string]$s.Range("V4").Text;
       "ΣA" = [string]$s.Range("C4").Text; "Σq" = [string]$s.Range("H4").Text }
   }
   # 計算書の上の枠の「引き当てできない行」は、0 なら出さない（値が無い行があるときだけ見える）
   foreach ($s in $calc) {
     if ([string]$s.Range("V4").Text -eq "0") {
-      $g = $s.Range("T4:W4"); $g.ClearContents() | Out-Null; $g.Borders.LineStyle = -4142; $g.Interior.ColorIndex = -4142; $g.FormatConditions.Delete() | Out-Null
+      $g = $s.Range("S4:W4"); $s.Range("S4").MergeArea.ClearContents() | Out-Null; $s.Range("V4").MergeArea.ClearContents() | Out-Null; $g.Borders.LineStyle = -4142; $g.Interior.ColorIndex = -4142; $g.FormatConditions.Delete() | Out-Null
     }
   }
   $wb.ExportAsFixedFormat(0, $Out)

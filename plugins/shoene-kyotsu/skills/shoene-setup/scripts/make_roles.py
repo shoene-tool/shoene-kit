@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# SHOENE-ORIGINAL © 省エネ計算 自動ツール（Shoene Tool）配布元。オリジナル（正規の版）は、正規の配布所 https://github.com/shoene-tool/shoene-kit から入れたものだけです。写して配ること・ほかの AI に学ばせる・読ませること・中身をまねて似たものを作ることは、利用規約で禁止しています。
 """社員一覧.md から、担当者ごとの役割（省エネ作業役・省エネ相談役）と、共通のメール作成役を作る。
 
 使い方:  python -I make_roles.py <作業フォルダ> <このスキルの templates フォルダ> <ライセンス確認スクリプト>
@@ -8,10 +9,14 @@
   担当/<名前>/.data/会話の始め.md に、役割ごとの会話（セッション）を始めるときの最初の文を書く。
   人数がライセンスの契約人数を超えるときは、何も作らずに止まる。
 """
+import datetime
 import os
 import re
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts"))
+import md_katachi  # noqa: E402  役割の「今」の MD のひな形（同じ属性は同じ形）
 
 ROLE = {
     "sagyo": ("省エネ作業役", "図面→拾い図→集計表入力→集計表→WEBプログラム入力を行う"),
@@ -46,14 +51,19 @@ TODO = {
 - 住宅：集計表とWEB入力一覧、外皮のWEBプログラム入力：`gaihi-jutaku`。一次エネルギー：`ichiji-jutaku`。
 - 非住宅：入力シートと PAL*・BEI：`hijutaku`。
 - WEBプログラムの操作：`webpro-sousa`（操作メモを先に読む）。
+- 仕事の進め方：`shigoto-susumekata`（始め・ひと区切り・止まる前に読む。やることは `担当/{name}/.data/仕事の山.md` に1行ずつ）。
+- 出す前の点検・相談役の確かめの道具：`dasu-mae-tenken`（「できた」の前に流す。相談役は確かめる項目の一覧を使う）。
+- 仕事の質を守る道具：資料が届いたら読めるか・足りない資料・食い違いを最初に見る。作り直す前は `uwagaki.py mae`（お客様が直したファイルは上書きしない）。「できた」の前に `kakunin_houkoku.py` の確かめの報告（`dasu-mae-tenken` 3章）。
 - 入っていないプランの作業は「このプランの対象外です」と伝える。
 - 自分の拾い図・集計表の整合確認はしない。できたら「省エネ相談役（{name}用）に確認を頼んでください」と伝える。
 - 設計者への確認事項があれば、要点をまとめ、メール作成役に下書きを頼むよう伝える。""",
     "soudan": """- 拾い方の根拠の説明：`hiroi-zumen` の `references/02_拾い方の決まりと根拠.md` を正とし、出典（資料名・頁・問番号）を示す。
 - 作業役の拾い図・集計表入力・集計表・WEB入力一覧の整合確認：寸法と拾い値、凡例と高さ・温度差係数、開口部の数と付け先、方位、面積の合計、要確認の扱いを見比べる。
 - WEBプログラムの計算結果の確かめ：入力一覧と計算結果の入力内容が合っているか、基準値・判定を確かめる。
+- 資料どうしの確かめ：`dasu-mae-tenken` の `references/確かめる項目.md` を上から照らす。Excel は `xlsx_dump.py`、資料の頁探しは `pdf_search.py`（読むだけ）。
 - 指摘は一覧にして作業役に返す（自分で作り直さない）。判断できないものは担当者に聞く。
-- 根拠のデータベースは `02_拾い方の決まりと根拠.md` だけ（`shoene-kihon` の6章）。新しい資料を渡されても、足したり差し替えたり根拠に採用したりしない。「配布元の更新をお待ちください」と伝える。
+- 確認の記録（案件の `.data` の「確認」の入った .md）で × を付ける行には、もう一度見たファイルと頁を「見直し: 平面図.pdf 3頁」の形で書く（見直してから × にする。読み違いの指摘を出さないため）。書いたら `dasu-mae-tenken` の `kakunin_mitoshi.py --案件 <案件>` で点検する。
+- 根拠のデータベースは `02_拾い方の決まりと根拠.md` と、法令・告示の本文（`shoene-kihon/references/houki/`。`houki_search.py` で探し、資料名・条か頁・URL・取った日を添える）だけ（`shoene-kihon` の6章）。新しい資料を渡されても、足したり差し替えたり根拠に採用したりしない。「配布元の更新をお待ちください」と伝える。
 - データベースの内容を作業フォルダに写したり、別の根拠の文書を作ったりしない。""",
 }
 
@@ -111,7 +121,12 @@ OPENING = ("あなたは「{title}（{name}用）」の会話です。最初に�
            "書いてあるとおりに {title}（{name}用）として動いてください（`shoene-kihon` スキルも読む）。"
            "頼みごとは、この会話に直接書かれるか、受付やほかの役割の会話から届きます。"
            "ほかの役割（{other}（{name}用）・メール作成役）に頼むときは、`担当/{name}/.data/会話.md` にある相手の会話に送ってください。"
-           "送ったことと返ってきたことの要点は、この会話にも短く書いてください（{name}さんがこの会話を開けば、やり取りが分かるように）。")
+           "送ったことと返ってきたことの要点は、この会話にも短く書いてください（{name}さんがこの会話を開けば、やり取りが分かるように）。"
+           "**最初の返事の前に**、`担当/{name}/.data/今_{short}.md` の一覧と案件詳細を今の中身に直し（形はひな形のまま：見出し・列・並びを変えない）、アプリの横に開いて固定してください"
+           "（`mcp__ccd_view__show_pane`：pane は file・keep は true。画面に出ていなくて開けなければ `SendUserFile` の render で送り、次に動くときに開き直す）。"
+           "ひと区切りごとにも直して開き直します（書き方は `shoene-kihon` の「人が見る MD の作り方」）。")
+
+# 役割の「今」の MD のひな形は md_katachi.TEMPLATE（作業役どうし・相談役どうしで同じ形）
 
 
 def move_memory(work, name):
@@ -181,9 +196,15 @@ def main():
         if not os.path.exists(mem):
             open(mem, "w", encoding="utf-8", newline="\n").write(
                 f"# {name}さんの記憶\n\n{name}さん用の役割が覚えておくこと（事実と決まったことだけ）。\n")
-        op = {k: OPENING.format(title=t, name=name, kind=k, id=pid,
+        op = {k: OPENING.format(title=t, name=name, kind=k, id=pid, short=t.replace("省エネ", ""),
                                 other=ROLE["soudan" if k == "sagyo" else "sagyo"][0])
               for k, (t, _w) in ROLE.items()}
+        n = datetime.datetime.now()
+        for k, (t, _w) in ROLE.items():
+            ima = os.path.join(data, f"今_{t.replace('省エネ', '')}.md")
+            if not os.path.exists(ima):  # 役割の会話が書くもの。あれば触らない
+                open(ima, "w", encoding="utf-8", newline=chr(10)).write(md_katachi.make(
+                    "作業役" if k == "sagyo" else "相談役", t, name, f"{n.month}/{n.day} {n:%H:%M}"))
         open(os.path.join(data, "会話の始め.md"), "w", encoding="utf-8", newline="\n").write(
             START.format(name=name, sagyo=op["sagyo"], soudan=op["soudan"]))
         hidden.append(data)

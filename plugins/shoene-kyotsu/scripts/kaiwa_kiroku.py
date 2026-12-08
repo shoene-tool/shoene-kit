@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# SHOENE-ORIGINAL © 省エネ計算 自動ツール（Shoene Tool）配布元。オリジナル（正規の版）は、正規の配布所 https://github.com/shoene-tool/shoene-kit から入れたものだけです。写して配ること・ほかの AI に学ばせる・読ませること・中身をまねて似たものを作ることは、利用規約で禁止しています。
 """役割ごとの会話（省エネ作業役・相談役 〇〇用）を、この PC で作ったか・聞かないことにしたかの記録。
 
 記録は この PC の %USERPROFILE%/.claude/shoene-kit/役割の会話.json（作業フォルダごと）。

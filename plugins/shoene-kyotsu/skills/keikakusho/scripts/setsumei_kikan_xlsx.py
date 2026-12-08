@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# SHOENE-ORIGINAL © 省エネ計算 自動ツール（Shoene Tool）配布元。オリジナル（正規の版）は、正規の配布所 https://github.com/shoene-tool/shoene-kit から入れたものだけです。写して配ること・ほかの AI に学ばせる・読ませること・中身をまねて似たものを作ることは、利用規約で禁止しています。
 """審査機関の設計内容説明書の様式（Excel）に、naiyou.py が集めた中身と、根拠対応表の記載図書を書き込む。
 
 使い方:

@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# SHOENE-ORIGINAL © 省エネ計算 自動ツール（Shoene Tool）配布元。オリジナル（正規の版）は、正規の配布所 https://github.com/shoene-tool/shoene-kit から入れたものだけです。写して配ること・ほかの AI に学ばせる・読ませること・中身をまねて似たものを作ることは、利用規約で禁止しています。
 r"""案件フォルダを決まった形で作る・点検する・前の形から移す。
 
 案件フォルダの直下に置くのは次のものだけ：
@@ -26,6 +27,10 @@ r"""案件フォルダを決まった形で作る・点検する・前の形か�
         パスを省くと、覚えている場所を読み直して確かめるだけ。--読む許可 は、作業フォルダの .claude/settings.json の
         additionalDirectories にその場所を足す（お客様が「よい」と言ったときだけ。Claude Code がそのフォルダを読めるようにする）
   python -I case_folder.py check <案件フォルダ>
+  python -I case_folder.py 見る用 <案件フォルダ>|<MDファイル> [--出力 <パス>]
+        人に見せる用のファイルを書き出す。案件フォルダなら 申し送り.md の「👀 今の状況」の枠だけを .data\今の状況.md に。
+        MD ファイルなら先頭の --- の属性（AI 用の控え）を除き、枠があれば枠だけを「<名前>（見る用）.md」に。
+        中身が変わらなければ書かない（出し直さない）。長い行・括弧の入れ子は【短く】と出す
   python -I case_folder.py move  <案件フォルダ> [--実行]     前の形（【AI出力】/00_拾い図 など）から移す。--実行 が無ければ見るだけ
 
 ショートカットの行き先はパスで受け取る（お客様が決める）。ローカルのドライブ（C:\…）、ネットワークの共有（\\サーバー\…）、
@@ -52,10 +57,31 @@ DEFAULT_NAME = "共有_{案件名}"
 NOTE = "申し送り.md"
 SRC_FILE = os.path.join(".data", "参照", "元資料の場所.txt")   # 1行目に元資料のパス（AI が読む所）
 READ_EXT = (".pdf", ".jww", ".dxf", ".xlsx", ".xls", ".docx", ".doc", ".jpg", ".png", ".tif", ".tiff")
-NOTE_TEMPLATE = """# 申し送り（{案件名}）
+NOTE_TEMPLATE = """# 📝 申し送り（{表示名}）
+🕒 最終更新：{時刻}
+
+## 👀 今の状況
+
+| 項目 | 中身 |
+|---|---|
+| 📌 状態 | 🟢 進行中 |
+| 🔧 今 | 案件フォルダを作った |
+| ➡️ 次 | 拾い図を作る |
+| 📅 納期 | 未確認 |
+
+- ⏳ **待ち**
+  - なし
+
+- 🟥 **担当判断**
+  - なし
+
+- ⚠️ **気をつけること**
+  - なし
+
+---
 
 人と AI（Claude）が申し送りしあうメモです。人も自由に書き足してください。
-AI は、この案件の作業を始めるたびに最初にここを読み、終わるときに「AI から人へ」に短く書きます。
+AI は、この案件の作業を始めるたびに最初にここを読み、終わるときに「AI から人へ」に短く書き、「👀 今の状況」を今の中身に直します（書き方はツールの「人が見る MD の作り方」）。
 
 ## 案件のこと
 
@@ -69,6 +95,13 @@ AI は、この案件の作業を始めるたびに最初にここを読み、�
 | 期日 |  |
 | 元の資料（受信した図面など）の場所 | {元資料} |
 | ショートカットの行き先 | {リンク} |
+
+## 📨 連絡の記録
+
+取引先（依頼元・設計者）とのやり取りを1行ずつ足します（新しいものを下に）。取引先からの最後の 📥 から7日以上たつと、案件の今で 💤（連絡なし）になります。
+
+| 日付 | 向き | 相手 | 中身 |
+|---|---|---|---|
 
 ## 人から AI へ
 
@@ -339,10 +372,12 @@ def cmd_make(case, kind, nonres, link, link_name, work, src=None):
     else:
         nr = {"モデル": "モデル建物法", "標準": "標準入力法", "両方": "モデル建物法・標準入力法"}[nonres]
         label = {"住宅": "住宅", "非住宅": f"非住宅（{nr}）", "複合": f"複合建築物（住宅＋非住宅：{nr}）"}[kind]
-        body = (NOTE_TEMPLATE.replace("{案件名}", konkyo.case_name(case)).replace("{種類}", label)
-                .replace("{リンク}", target or "（まだ）").replace("{元資料}", src or "（まだ）").replace("{日付}", datetime.date.today().isoformat()))
+        body = (NOTE_TEMPLATE.replace("{表示名}", shown_name(konkyo.case_name(case))).replace("{案件名}", konkyo.case_name(case)).replace("{種類}", label)
+                .replace("{リンク}", target or "（まだ）").replace("{元資料}", src or "（まだ）").replace("{日付}", datetime.date.today().isoformat())
+                .replace("{時刻}", (lambda n: f"{n.month}/{n.day} {n:%H:%M}")(datetime.datetime.now())))
         open(note, "w", encoding="utf-8").write(body)
         print(f"{NOTE}：作った（担当・取引先などは人が書き足す）")
+        cmd_view(case)  # 見る用（枠だけ・属性なし）もすぐ作る。案件の会話は最初の返事の前にこれを横に開く
     return rc
 
 
@@ -471,6 +506,226 @@ def cmd_move(case, do):
     return 0
 
 
+VIEW = os.path.join(".data", "今の状況.md")
+FRAME = "## 👀 今の状況"
+SHORT = 30  # 人が見る MD の1行の目安（字）
+OPEN = "（(「『【［"
+CLOSE = "）)」』】］"
+
+
+def strip_front(text):
+    """先頭の --- で囲んだ属性（AI 用の控え）を除く。"""
+    t = text.lstrip("﻿")
+    if t.startswith("---\n") or t.startswith("---\r\n"):
+        m = re.search(r"\r?\n---[ \t]*\r?\n", t[3:])
+        if m:
+            return t[3 + m.end():].lstrip("\r\n")
+    return t
+
+
+def frame_of(text):
+    """「# 題名」と「## 👀 今の状況」の枠だけを抜く（枠は次の --- か ## まで）。枠が無ければ None。"""
+    lines = strip_front(text).splitlines()
+    title = next((l for l in lines if l.startswith("# ")), "")
+    if FRAME not in lines:
+        return None
+    i = lines.index(FRAME)
+    out = []
+    for l in lines[i:]:
+        if out and (l.strip() == "---" or (l.startswith("## ") and l != FRAME)):
+            break
+        out.append(l)
+    stamp = next((l for l in lines if l.startswith("🕒 ")), "")
+    head = [title] + ([stamp] if stamp and stamp not in out else []) + [""]
+    return "\n".join(head + out).rstrip() + "\n"
+
+
+CASE_NO = re.compile(r"^\s*(?:[\[［(（【]\s*)?(?:No\.?\s*|NO\.?\s*|№\s*)?(?=\S*?[0-9０-９]\S*?[0-9０-９])[A-Za-zＡ-Ｚａ-ｚ]{0,4}[-‐ー－]?[0-9０-９]+(?:[-‐ー－_][0-9０-９]+)*(?:\s*[\]］)）】][\s_　\-‐－・:：]*|[\s_　\-‐－・:：]+)")
+
+
+def shown_name(name):
+    """人に見せる案件名：先頭の管理番号（例 2026-012_・S-123 ・No.45 ）を外して物件名だけ。番号はファイル名と記録にだけ残す。"""
+    s = CASE_NO.sub("", name, count=1).strip()
+    return s or name
+
+
+def tidy_title(line):
+    """「# 絵文字 題名（案件名）」の案件名から管理番号を外す。"""
+    m = re.match(r"^(#\s.*?[（(])([^（）()]+)([）)].*)$", line)
+    if m:
+        return m.group(1) + shown_name(m.group(2)) + m.group(3)
+    return line
+
+
+_DAY = r"(?:\d{4}[-/年])?\d{1,2}[-/月]\d{1,2}日?(?:\s*\d{1,2}:\d{2})?"
+JITEN_PAREN = re.compile(r"\s*[（(]\s*" + _DAY + r"\s*時点\s*[）)]")   # 「（12/5時点）」
+JITEN = re.compile(_DAY + r"\s*時点\s*[：:、]?\s*")                  # 「12/8 時点：」
+IMA_LEN = 20  # 「今」の1行の目安（字）
+IMA = re.compile(r"^\s*(?:\|\s*🔧\s*今\s*\|\s*(.*?)\s*\|\s*$|[-*]\s*🔧\s*今[：:]\s*(.*)$)")
+
+
+STAMP_TIME = re.compile(r"(?:(\d{4})[-/年])?(\d{1,2})[-/月](\d{1,2})日?\s*(?:[T ]\s*)?(\d{1,2}):(\d{2})")
+
+
+def tidy(text):
+    """見る用の決まりにそろえる：済みの印は ☑️（緑の ✅ は使わない）・時刻の行は「🕒 最終更新：M/D HH:MM」だけ。"""
+    notes = []
+    # 🟥 の言葉は「担当判断」にそろえる（古い言い方「判断が要る」や、担当でない人の名を入れた「…判断」も）
+    t2 = text.replace(chr(0x793E) + chr(0x9577) + "判断", "担当判断")
+    t2 = re.sub(r"(🟥\s*(?:\*\*)?\s*|\*\*|\|\s*)判断が要る", r"\1担当判断", t2)
+    if t2 != text:
+        text = t2
+        notes.append("🟥 の言葉を「担当判断」にそろえた（元も直す）")
+    if re.search(r"🔴\s*(\*\*)?\s*(?:担当)?判断", text):
+        text = re.sub(r"🔴(\s*(?:\*\*)?\s*(?:担当)?判断)", "🟥" + chr(92) + "1", text)
+        notes.append("担当判断の印 🔴 を 🟥 にした（🔴 はもう使わない。元も 🟥 に直す）")
+    if chr(0x1F534) in text:  # 判断でない 🔴 は休止中（30分以上の停止）：💤 にそろえる
+        text = text.replace(chr(0x1F534), chr(0x1F4A4))
+        notes.append("休止中の印 🔴 を 💤 にした（元も 💤 に直す）")
+    if "✅" in text:
+        text = text.replace("✅", "☑️")
+        notes.append("済みの印 ✅ を ☑️ にした（元も ☑️ に直す）")
+    out = []
+    for l in text.splitlines():
+        if not l.startswith("🕒"):
+            t = JITEN_PAREN.sub("", l)
+            t = JITEN.sub("", t)
+            if t != l:
+                notes.append(f"「時点」の書き方を消した：{t.strip()}（見る用だけ。元の行はそのまま）")
+                l = t
+        if l.startswith("# "):
+            t = tidy_title(l)
+            if t != l:
+                notes.append(f"題名の案件名から管理番号を外した：{t}（見る用だけ。番号は元の記録に残す）")
+            l = t
+        if l.startswith("🕒"):
+            m = STAMP_TIME.search(l)
+            if m:
+                new = f"🕒 最終更新：{int(m.group(2))}/{int(m.group(3))} {int(m.group(4)):02d}:{m.group(5)}"
+                if new != l.strip():
+                    notes.append(f"時刻の行をそろえた：{l.strip()} → {new}（元も直す）")
+                l = new
+            else:
+                notes.append(f"時刻の行に時刻がありません：{l.strip()}")
+        out.append(l)
+    return "\n".join(out).rstrip() + "\n", notes
+
+
+def nest_depth(s):
+    d = m = 0
+    for ch in s:
+        if ch in OPEN:
+            d += 1
+            m = max(m, d)
+        elif ch in CLOSE:
+            d = max(0, d - 1)
+    return m
+
+
+HIDDEN = re.compile(r"<details>.*?</details>|<!--.*?-->", re.S)
+
+
+def visible(text):
+    """人の目に入る所だけ（たたんだ「くわしく」と <!-- --> の中は、短くする点検から外す。中身は消さない）。"""
+    return HIDDEN.sub("", text)
+
+
+def long_lines(text, limit=SHORT):
+    """さっと見る前提の目安に合わない行（長い・括弧の入れ子）。"""
+    bad = []
+    fence = False
+    for l in text.splitlines():
+        if l.startswith("```"):
+            fence = not fence
+            continue
+        s = l.strip()
+        m = None if fence else IMA.match(l)
+        if m:
+            v = (m.group(1) or m.group(2) or "").replace("**", "").strip()
+            if len(v) > IMA_LEN:
+                bad.append(f"「今」が長い（{len(v)}字・1行20字ほどに）：{v[:30]}…")
+            continue
+        if fence or not s or s.startswith(("#", "<!--", "|---", "---", "🕒")):
+            continue
+        cells = [c.strip() for c in s.strip("|").split("|")] if s.startswith("|") else [re.sub(r"^[-*]\s+|^\d+\.\s+", "", s)]
+        for c in cells:
+            c = c.replace("**", "")
+            if len(c) > limit:
+                bad.append(f"長い（{len(c)}字）：{c[:40]}…")
+            elif nest_depth(c) > 1:
+                bad.append(f"括弧の入れ子：{c}")
+    return bad
+
+
+LAMPS = ("🟥", "💤", "⏳", "🟡", "🟢", "☑️", "⏸️", "⚠️", "✅")
+
+
+def lamp_dup(text):
+    """一覧の表で、一番左の印（ランプ）と同じことを別の列に出していないか（担当判断・状態 の列）。"""
+    bad = []
+    rows = []
+
+    def check(rows):
+        if len(rows) < 3:
+            return
+        head = rows[0]
+        body = [r for r in rows[2:] if r]
+        if not any(r[0].startswith(LAMPS) for r in body):
+            return
+        cols = [c for c in head[1:] if re.search(r"判断|状態|ランプ", c)]
+        if cols:
+            bad.append("左の印と同じことの列：" + "・".join(cols) + "（列をやめて、左の印だけにする）")
+
+    for l in text.splitlines() + [""]:
+        s = l.strip()
+        if s.startswith("|"):
+            rows.append([c.strip() for c in s.strip("|").split("|")])
+        else:
+            check(rows)
+            rows = []
+    return bad
+
+
+def cmd_view(target, out=None):
+    """人に見せる用のファイルを書き出す。案件フォルダなら申し送り.md の「👀 今の状況」だけを .data/今の状況.md に。
+    MD ファイルなら、先頭の属性を除き、枠があれば枠だけを書き出す。"""
+    target = os.path.abspath(target)
+    if os.path.isdir(target):
+        src = os.path.join(target, NOTE)
+        dst = out or os.path.join(target, VIEW)
+    else:
+        src = target
+        stem = os.path.splitext(os.path.basename(target))[0]
+        dst = out or os.path.join(os.path.dirname(target), f"{stem}（見る用）.md")
+    if not os.path.exists(src):
+        print(f"ありません：{src}")
+        return 2
+    text = open(src, encoding="utf-8-sig").read()
+    body = frame_of(text)
+    if body is None:
+        if os.path.isdir(target):
+            print(f"{NOTE} に「{FRAME}」の枠がありません。題名のすぐ下に枠を足してから、もう一度。")
+            return 3
+        body = strip_front(text)
+    body, notes = tidy(body)
+    if os.path.normcase(os.path.abspath(dst)) == os.path.normcase(src):
+        raise SystemExit("見る用のファイルを元と同じ名前にはできません")
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    old = open(dst, encoding="utf-8").read() if os.path.exists(dst) else None
+    if old == body:
+        print(f"見る用：変わっていません（出し直さない）→ {dst}")
+    else:
+        open(dst, "w", encoding="utf-8", newline="\n").write(body)
+        print(f"見る用：書き出した（出し直す）→ {dst}")
+    for n in notes:
+        print("  【そろえた】" + n)
+    for b in long_lines(visible(body)):
+        print("  【短く】" + b)
+    for b in lamp_dup(visible(body)):
+        print("  【一本に】" + b)
+    return 0
+
+
 def opt(a, key, default=None):
     if key in a:
         i = a.index(key)
@@ -484,10 +739,13 @@ def opt(a, key, default=None):
 
 def main(argv):
     a = list(argv)
-    if len(a) < 2 or a[0] not in ("make", "link", "check", "move", "元資料"):
+    if len(a) < 2 or a[0] not in ("make", "link", "check", "move", "元資料", "見る用"):
         print(__doc__)
         return 2
     cmd = a.pop(0)
+    if cmd == "見る用":
+        out = opt(a, "--出力")
+        return cmd_view(a[0], out)
     if cmd == "make":
         kind = opt(a, "--種類", "住宅")
         nonres = opt(a, "--非住宅", "モデル")

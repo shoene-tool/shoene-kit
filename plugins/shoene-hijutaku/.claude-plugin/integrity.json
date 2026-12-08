@@ -1,15 +1,17 @@
 {
  "plugin": "shoene-hijutaku",
- "version": "1.0.4",
+ "version": "1.0.5",
  "files": {
   ".claude-plugin/icon.png": "945de6037a7510d31afdba4abda88572e77d9ea0dfc146edb0db3bc059324522",
-  ".claude-plugin/plugin.json": "d209f1bcdea99262460771065f5bbc1b77e4faf3e820f85418fa983f0a2a5e7d",
-  "skills/hijutaku/SKILL.md": "27c8a09221e694b0ba6f8eaa06b9faaf08438cd8af390932782a36e2d77680f7",
-  "skills/hijutaku/scripts/excel_apply.ps1": "98bcc67d7eb85b83d6f3da1c4031381447d13cecefdabc54dfc0c31ea48194bc",
+  ".claude-plugin/plugin.json": "aa907962306134d74525aa26204cbcfa24877b01c205e6bbb504a827a55f0b1d",
+  "skills/hijutaku/SKILL.md": "a78b0805f23b6d8fc66ab239313f6ffece6bc08e28fffdc44938bfdce291dcb6",
+  "skills/hijutaku/scripts/check_floor_corridors.py": "503309826bc5bbc10206cd65fc47339e7d30bd8e0c7bc7e6e1d5a46ee8685a66",
+  "skills/hijutaku/scripts/check_input_columns.py": "bcab81331cc665290b28918c0df874da67235329ee0bb24f3e8f7606d5a96444",
+  "skills/hijutaku/scripts/excel_apply.ps1": "a66d156fcb41064dae082b0d3d85d0a2092df4492ea72152a9cdb4b9ef47ea42",
   "skills/hijutaku/scripts/excel_check.ps1": "362b05cccb955c02d6958f5f0d36830255ba18f28dade3282339978b578196f3",
-  "skills/hijutaku/scripts/hijutaku_build.py": "04e9590fbf5485c578190c5d596e8906a77cb542563a1dce39057865d25fad78",
-  "skills/hijutaku/scripts/sheet_map.py": "6c8c8775708b058462384cbce75dcbac59f5ad2ddbce6086431b6e610d52e072",
+  "skills/hijutaku/scripts/hijutaku_build.py": "01d7c69fdfeb94c11a3b169b3118114a6c987c7b7a7ecf9418d149fdfa26a95f",
+  "skills/hijutaku/scripts/sheet_map.py": "63f1da517b6b2d61c7877e6c23e6fb9cde6c97032c5e40413edb3652505778b1",
   "skills/hijutaku/非住宅入力_例.yaml": "2707b61c950c76de150a00937562a90e5bfee821b3a64e1377073b3bc186defd"
  },
- "sig": "5jMlJdZx2LWiQdxq3GGVXn8kw04pySLtgo5BSA7pKIwqdawlmfscTu8JwQlmNTGYR4vPReloriQJRQlzgPmuAQ=="
+ "sig": "nApF9Gsq8yKRIz1+44REXnZXE1MrS9og2pC7PFZPG0v6MeH552O9Q6haqTZoUWBmchuRq2LZvIVW+wAW6EiLAQ=="
 }

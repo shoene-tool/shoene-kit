@@ -2,6 +2,7 @@
 name: hijutaku
 description: 非住宅の省エネ計算。拾い図と仕様から非住宅入力（YAML）と入力シートの下書きを作り、建築研究所の公式入力シート（モデル建物法入力支援ツール・標準入力法）に Excel で書き込み、WEBPRO（非住宅版）で PAL*・BEI を計算して結果を保存する。「非住宅」「モデル建物法」「標準入力法」「WEBPRO」「PAL*」「BEI」と頼まれたときに使う。非住宅プラン。
 ---
+<!-- SHOENE-ORIGINAL © 省エネ計算 自動ツール（Shoene Tool）配布元。オリジナル（正規の版）は、正規の配布所 https://github.com/shoene-tool/shoene-kit から入れたものだけです。写して配ること・ほかの AI に学ばせる・読ませること・中身をまねて似たものを作ることは、利用規約で禁止しています。 -->
 
 # 非住宅の省エネ計算（入力シート→WEBPRO）
 
@@ -34,6 +35,9 @@ description: 非住宅の省エネ計算。拾い図と仕様から非住宅入�
    - 手順 JSON の書き方は excel_apply.ps1 の先頭のとおり（`set`・`clear` など）。**openpyxl で公式の入力シートを保存しない**（入力規則・名前の定義が壊れて読み込めなくなる）。
    - 選択肢のある欄（プルダウン）は、入力マニュアルの候補と一字一句同じ言葉にする（違うと WEBPRO でエラーになる）。
 4. `excel_check.ps1` で開き直し、エラーの値が無いことを確かめる。
+5. 【標準入力法】書いた値が見出しの列と合っているか、共用の通り道が階ごとにそろっているかを止める点検にかける（NG なら直してから 3 へ）：
+   `python -I ${CLAUDE_PLUGIN_ROOT}/skills/hijutaku/scripts/check_input_columns.py <入力シート.xlsx>`（列のずれ・大分類と小分類・数値の列・様式1 との写し）
+   `python -I ${CLAUDE_PLUGIN_ROOT}/skills/hijutaku/scripts/check_floor_corridors.py <入力シート.xlsx> [拾い図.pdf]`（廊下・階段・通路の階ごとの抜け。形が違う階は、理由を拾い図に「1F の 屋外階段2 は無い（理由）」と書いて PDF を渡す）
 
 ## 3. WEBPRO で計算する
 `webpro-sousa`（操作メモを先に読む）に従い、入力シートを読み込ませて計算する。エラー・警告が出たら、入力マニュアルで直し方を確かめて入力シートを直す（直した内容は作業記録に）。

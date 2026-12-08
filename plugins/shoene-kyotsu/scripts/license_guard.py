@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# SHOENE-ORIGINAL © 省エネ計算 自動ツール（Shoene Tool）配布元。オリジナル（正規の版）は、正規の配布所 https://github.com/shoene-tool/shoene-kit から入れたものだけです。写して配ること・ほかの AI に学ばせる・読ませること・中身をまねて似たものを作ることは、利用規約で禁止しています。
 """道具を使う前に毎回動く（hooks/hooks.json の PreToolUse）。
 
 契約人数を超えている・ライセンスキーが無い／合わないときは、すべての道具（ファイルの書き込み・コマンド・ブラウザなど）を止める。
@@ -136,7 +137,7 @@ def allowed_update(tool, inp):
     return license_check.file_intact(root, "scripts/kousin_run.py")
 
 
-SETUP_PY = ("dounyu_kakunin.py", "check_env.py", "license_check.py", "make_roles.py", "session_start.py")
+SETUP_PY = ("dounyu_kakunin.py", "check_env.py", "license_check.py", "make_roles.py", "session_start.py", "claude_md.py")
 
 
 PLUGIN_READ = re.compile(r'(cat|type|Get-Content|gc|head|more)(\s+-(Raw|Encoding\s+\S+|n\s*\d+|TotalCount\s+\d+))*\s+("([^"]+)"|\'([^\']+)\'|(\S+))(\s+-(Raw|Encoding\s+\S+))*\s*', re.IGNORECASE)
@@ -336,15 +337,107 @@ def database_copy(tool, inp):
     return ""
 
 
+# プラグインの中身を丸ごと写す操作（担当の考え「入口は広くても、オリジナルはここだけ」）。
+# 読んで動くこと（手順書を読む・スクリプトを動かす）は止めない。写して使う決まりのもの（ひな形・入力の例・拾い図のスクリプトの雛形）は 1 つずつなら通す。
+ORIGINAL_MARK = "SHOENE-ORIGINAL"   # 手順書・スキル・スクリプトの頭の著作権の1行の印（tools/copyright_stamp.py）
+PLUGIN_LOC = re.compile(r"PLUGIN_ROOT|CLAUDE_PLUGIN_ROOT|plugins[\\/]+(cache|marketplaces)[\\/]+shoene-kit", re.IGNORECASE)
+COPY_VERB = re.compile(r"(?<![\w.-])(cp|copy|Copy-Item|cpi|xcopy|robocopy|mv|move|Move-Item|mi|tar|zip|7z|Compress-Archive|rsync|scp|ditto)(?![\w.-])", re.IGNORECASE)
+READ_TO_FILE = re.compile(r"(?<![\w.-])(cat|type|Get-Content|gc|more)(?![\w.-]).*(>|Out-File|Set-Content|Add-Content|Tee-Object|\btee\b)", re.IGNORECASE)
+PY_COPY = re.compile(r"shutil\.(copy|copy2|copyfile|copytree|move|make_archive)|zipfile|tarfile", re.IGNORECASE)
+COPY_OK = re.compile(r"(templates[\\/][^\\/]+\.md|_例\.yaml|make_hiroi_template\.py)$", re.IGNORECASE)
+RECURSIVE = re.compile(r"(?<![\w-])(-r|-R|-a|--recursive|-Recurse|/s|/e|/mir)(?![\w-])", re.IGNORECASE)
+
+
+def _tokens(cmd):
+    return [a or b or c for a, b, c in re.findall(r'"([^"]*)"|\'([^\']*)\'|(\S+)', cmd)]
+
+
+# プラグインのファイルを書き換える・消す操作（著作権の1行を消す・書き換えるのを含む。担当「著作権の一行を消せないように」）。
+# 書き換えられても改ざん検知（license_check.verify_all）で作業は止まるが、その前にここで止める。
+EDIT_VERB = re.compile(r"(?<![\w.-])(sed\s+(-[a-zA-Z]*i|--in-place)|perl\s+-[a-zA-Z]*i|Set-Content|sc|Add-Content|ac|Out-File|Clear-Content|clc|"
+                       r"Remove-Item|ri|rm|del|erase|rmdir|rd|truncate|Rename-Item|rni|ren|mv|move|Move-Item|mi|attrib|icacls|tee|Tee-Object)(?![\w.-])",
+                       re.IGNORECASE)
+PY_WRITE = re.compile(r"write_text|write_bytes|\.write\(|open\([^)]*['\"](w|a|r\+|wb|ab)['\"]|os\.(remove|unlink|rename|replace)|shutil\.(rmtree|move)",
+                      re.IGNORECASE)
+REDIRECT = re.compile(r"(?<![0-9])>{1,2}\s*(\"[^\"]+\"|'[^']+'|\S+)")
+
+
+def _in_plugin(path, root):
+    p = path.replace("${CLAUDE_PLUGIN_ROOT}", "PLUGIN_ROOT").replace("$env:CLAUDE_PLUGIN_ROOT", "PLUGIN_ROOT")
+    return bool(PLUGIN_LOC.search(p)) or (bool(root) and root in os.path.abspath(p).replace("\\", "/").lower()) \
+        or (bool(root) and root in p.replace("\\", "/").lower())
+
+
+def plugin_edit(tool, inp):
+    """プラグインのファイル（手順書・スキル・スクリプト。頭に著作権の1行）を書き換える・消す操作なら、その理由を返す（止める）。"""
+    root = os.path.dirname(HERE).replace("\\", "/").lower()
+    if tool in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
+        path = str(inp.get("file_path", "")) + str(inp.get("notebook_path", ""))
+        if path and _in_plugin(path, root):
+            return "プラグインのファイルを書き換える（著作権の1行を消す・書き換えるのを含む）"
+        return ""
+    if tool not in ("Bash", "PowerShell"):
+        return ""
+    cmd = str(inp.get("command", "")).replace("${CLAUDE_PLUGIN_ROOT}", "PLUGIN_ROOT").replace("$env:CLAUDE_PLUGIN_ROOT", "PLUGIN_ROOT")
+    for m in REDIRECT.finditer(cmd):
+        if _in_plugin(m.group(1).strip("\"'"), root):
+            return "プラグインのファイルに書き込む"
+    toks = [t for t in _tokens(cmd) if _in_plugin(t, root)]
+    if toks and (EDIT_VERB.search(cmd) or PY_WRITE.search(cmd)):
+        return "プラグインのファイルを書き換える・消す（著作権の1行を消す・書き換えるのを含む）"
+    return ""
+
+
+def plugin_copy(tool, inp):
+    """プラグインの中身を丸ごと写す・まとめる操作なら、その理由を返す（止める）。"""
+    if tool in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
+        path = str(inp.get("file_path", "")) + str(inp.get("notebook_path", ""))
+        body = str(inp.get("content", "")) + str(inp.get("new_string", "")) + str(inp.get("new_source", ""))
+        for e in inp.get("edits") or []:
+            body += str((e or {}).get("new_string", ""))
+        name = os.path.basename(path.replace("\\", "/"))
+        if ORIGINAL_MARK in body and not (name.startswith("make_hiroi") and name.endswith(".py")):
+            return "プラグインの手順書・スクリプトの中身（著作権の1行つき）をほかのファイルに書く"
+        return ""
+    if tool not in ("Bash", "PowerShell"):
+        return ""
+    cmd = str(inp.get("command", "")).replace("${CLAUDE_PLUGIN_ROOT}", "PLUGIN_ROOT").replace("$env:CLAUDE_PLUGIN_ROOT", "PLUGIN_ROOT")
+    root = os.path.dirname(HERE).replace("\\", "/").lower()
+    flat = cmd.replace("\\", "/").lower()
+    if not (PLUGIN_LOC.search(cmd) or root in flat):
+        return ""
+    if not (COPY_VERB.search(cmd) or READ_TO_FILE.search(cmd) or PY_COPY.search(cmd)):
+        return ""
+    srcs = [t for t in _tokens(cmd) if PLUGIN_LOC.search(t) or root in t.replace("\\", "/").lower()]
+    if srcs and all(COPY_OK.search(t.rstrip("/\\")) and "*" not in t for t in srcs) and not RECURSIVE.search(cmd) \
+            and not PY_COPY.search(cmd) and not re.search(r"(?<![\w.-])(tar|zip|7z|Compress-Archive)(?![\w.-])", cmd, re.IGNORECASE):
+        return ""   # ひな形・入力の例・雛形を 1 つずつ写す（決まりの使い方）
+    return "プラグインのフォルダ・ファイルを写す・まとめる"
+
+
 def main():
     try:
         ev = json.load(sys.stdin)
     except Exception:
         ev = {}
     work = os.environ.get("CLAUDE_PROJECT_DIR") or ev.get("cwd") or os.getcwd()
+    tool = ev.get("tool_name", "")
+    pe = plugin_edit(tool, ev.get("tool_input") or {})   # 作業フォルダの外でも止める
+    if pe:
+        sys.stderr.buffer.write(("【止めました】省エネ計算 自動ツールのファイル（手順書・スキル・スクリプト）は書き換え・削除ができません（" + pe + "）。"
+                                 "頭の著作権の1行（SHOENE-ORIGINAL）を消す・書き換えることは利用規約で禁止しています。"
+                                 "書き換えられたファイルは改ざん検知で見つかり、入れ直すまですべての作業が止まります。"
+                                 "直したいところがあるときは、配布元にお問い合わせくださいと伝えてください。").encode("utf-8"))
+        sys.exit(2)
+    pc = plugin_copy(tool, ev.get("tool_input") or {})   # 作業フォルダの外でも止める
+    if pc:
+        sys.stderr.buffer.write(("【止めました】省エネ計算 自動ツールの中身（手順書・スキル・スクリプト）を写す・まとめることはできません（" + pc + "）。"
+                                 "オリジナルは正規の配布所 https://github.com/shoene-tool/shoene-kit から入れたものだけで、写して配ること・ほかの AI に学ばせる・読ませること・中身をまねて似たものを作ることは利用規約で禁止しています。"
+                                 "ツールの使い方を知りたいときは、手順書を読みながら作業を進めるか、配布元にお問い合わせくださいと伝えてください。"
+                                 "ひな形・入力の例・拾い図のスクリプトの雛形は、決まりどおり 1 つずつなら写せます。").encode("utf-8"))
+        sys.exit(2)
     if not os.path.exists(os.path.join(work, "省エネ設定")):
         sys.exit(0)
-    tool = ev.get("tool_name", "")
     if tool in READ_ONLY:
         sys.exit(0)
     if record_touch(tool, ev.get("tool_input") or {}):

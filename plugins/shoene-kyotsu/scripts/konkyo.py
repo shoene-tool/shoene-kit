@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# SHOENE-ORIGINAL © 省エネ計算 自動ツール（Shoene Tool）配布元。オリジナル（正規の版）は、正規の配布所 https://github.com/shoene-tool/shoene-kit から入れたものだけです。写して配ること・ほかの AI に学ばせる・読ませること・中身をまねて似たものを作ることは、利用規約で禁止しています。
 """段の止め：作業の順番どおりの出力資料がそろうまで、計算（WEBプログラム）に進ませない。
 
 作業の順番（どの段も、前の段の出力資料が決まったフォルダに無ければ次に進まない）：
@@ -15,6 +16,7 @@
         → Claude が各行の「資料・ファイル・頁」（必要なら「探す文字」）を埋める
   python -I konkyo.py make  <案件>    根拠の頁を抜き出し、値に赤枠を付けて 02_設計図書／06_仕様書 の PDF を作る
   python -I konkyo.py check <案件>    段がそろっているかを照らす。そろっていれば、計算に進む通行証を出す
+  python -I konkyo.py dekita <案件>   「できた」と知らせる前に、段の飛ばしが無いかを照らす（後の段の資料があるのに前の段が無ければ止める）
 make のあとに最新図の確認（saishin_zumen.py check：使った図面が元資料の中でいちばん新しい版か）が自動で動く。
 check は、最新図の確認が通っていない・確認のあとに元資料へ新しい資料が届いたときも止める。
 通行証が無い・入力の値が変わったあとは、ガード（license_guard.py）がブラウザの操作（WEBプログラム）と計算書のフォルダ（03・04）への書き込みを止める。
@@ -457,9 +459,30 @@ def valid_passes(work):
     return out
 
 
+def cmd_dekita(case):
+    """「できた」の知らせの前の止め：後の段の資料があるのに、前の段の資料が無ければ止める（終了コード 1）。"""
+    exts = (".pdf", ".xlsx", ".xls", ".csv", ".docx", ".lnk", ".url")
+    have = {s: has_file(case, s, exts) for s in STAGES}
+    calc = any(have[s] for s in CALC_STAGES)
+    bad = []
+    if (calc or have["01_書類"]) and not have[HIROI]:
+        bad.append("拾い図（05_拾い図）")
+    if (calc or have["01_書類"]) and not have[SEKKEI]:
+        bad.append("設計図書の根拠の頁（02_設計図書）")
+    if have["01_書類"] and not calc:
+        bad.append("計算書（03・04）")
+    for s in STAGES:
+        print(("ある　" if have[s] else "無い　") + AI + s)
+    if bad:
+        print("止めた：後の段の資料があるのに、前の段の資料が無い：" + "・".join(bad))
+        print("前の段を作るか、元の資料（担当の方の資料）へのショートカットを置いてから「できた」と知らせる。")
+        sys.exit(1)
+    print("OK：段の飛ばしは無い（仕様書 06 は、仕様書・カタログから取った値があるときだけ要る）")
+
+
 def main():
     a = sys.argv[1:]
-    if len(a) < 2 or a[0] not in ("list", "make", "check"):
+    if len(a) < 2 or a[0] not in ("list", "make", "check", "dekita"):
         sys.exit(__doc__)
     case = os.path.abspath(a[1])
     if not os.path.isdir(case):
@@ -468,6 +491,8 @@ def main():
         cmd_list(case)
     elif a[0] == "make":
         cmd_make(case)
+    elif a[0] == "dekita":
+        cmd_dekita(case)
     else:
         cmd_check(case, work_dir())
 

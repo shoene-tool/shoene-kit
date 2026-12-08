@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# SHOENE-ORIGINAL © 省エネ計算 自動ツール（Shoene Tool）配布元。オリジナル（正規の版）は、正規の配布所 https://github.com/shoene-tool/shoene-kit から入れたものだけです。写して配ること・ほかの AI に学ばせる・読ませること・中身をまねて似たものを作ることは、利用規約で禁止しています。
 """公式の入力シート（モデル建物法入力支援ツール・標準入力法）の形を読み出す（読むだけ。保存しない）。
 
 使い方:  python -I sheet_map.py <公式入力シート.xlsx> [--rows 15]

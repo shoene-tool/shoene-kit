@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# SHOENE-ORIGINAL © 省エネ計算 自動ツール（Shoene Tool）配布元。オリジナル（正規の版）は、正規の配布所 https://github.com/shoene-tool/shoene-kit から入れたものだけです。写して配ること・ほかの AI に学ばせる・読ませること・中身をまねて似たものを作ることは、利用規約で禁止しています。
 """ライセンスキー（契約人数）を確かめ、役割の数が契約人数を超えていないかを数える。
 
 使い方:
@@ -25,6 +26,10 @@ PUBLIC_KEY_B64 = "ShnAPjrDMPUEHKTJA+KtrJKY5mfRdPIFSC3UbQ2s4co="
 # この鍵のキーは「発行元: 有料」・期限つき（今日から 400 日まで）・人数 5 名までのときだけ認める（2 本目の鍵が漏れても、期限の無いキーや大人数のキーは作れない）。
 SALES_KEY_B64 = "TAPeN87oP89Yryr9n4CRK3udAyPRfT6W6FAylEhZ3dQ="
 SALES_MAX_SEATS = 5
+# ベータ版の共通のキー（担当の決定 2026-12-08）。ライセンス.txt が無いときはこれを使う（期限 2027-02-28・5 名・住宅＋非住宅）。
+# 配布元の署名つきなので、中身（期限・人数・プラン）は書き換えられない。作り直しは配布元の tools/beta_common_key.py。
+BETA_KEY = "eyLpoaflrqIiOiAi44OZ44O844K_54mI77yI5YWx6YCa77yJIiwgIuS6uuaVsCI6IDUsICLjg5fjg6njg7MiOiBbIuS9j-WuhSIsICLpnZ7kvY_lroUiXSwgIueZuuihjOaXpSI6ICIyMDI2LTEyLTA4IiwgIuWlkee0hOeVquWPtyI6ICJCRVRBLTIwMjciLCAi56iu6aGeIjogIuODmeODvOOCvyIsICLmnJ_pmZAiOiAiMjAyNy0wMi0yOCJ9.LwOcna2eBnAgQxPZFTEAwTE4Uv-tyQXs-ty49c0AHpybo3q1-OV6RMnKPG0AxV02ag2SosQxHDkDpNfu2OH6Cw"
+BETA_CONTRACT = "BETA-2027"
 SALES_MAX_DAYS = 400  # 2 本目の鍵のキーの期限は、今日から 400 日（年払い 1 年＋猶予）より先にできない
 
 # ---- Ed25519 の署名の確かめ（RFC 8032 の参照実装に沿った、外部ライブラリ不要の実装） ----
@@ -114,9 +119,10 @@ def license_path(work):
 
 def read_license(work):
     path = license_path(work)
-    if not os.path.exists(path):
+    common = not os.path.exists(path)
+    if common and not BETA_KEY:
         return None, f"ライセンスキーが無い（{path}）"
-    key = "".join(open(path, encoding="utf-8").read().split())
+    key = BETA_KEY if common else "".join(open(path, encoding="utf-8").read().split())
     try:
         body_b64, sig_b64 = key.split(".")
         body = base64.urlsafe_b64decode(body_b64 + "==")
@@ -132,12 +138,17 @@ def read_license(work):
     lic = json.loads(body.decode("utf-8"))
     if sales and not sales_ok(lic):
         return None, "ライセンスキーの中身が正しくない（有料のキーの決まりに合わない）"
+    if common and (lic.get("契約番号") != BETA_CONTRACT or lic.get("種類") != "ベータ"):
+        return None, "ベータ版の共通のキーが正しくない"
+    lic["_共通"] = common  # キーを貼っていない（ベータ版の共通のキーで動いている）
     lic["_キー"] = key  # 契約番号の無いキーで、表示名を結びつけるため（hyoujimei.py）
     try:
         exp = expiry(lic)
     except ValueError:
         return None, "ライセンスキーの期限の形が正しくない"
     if exp and datetime.date.today() > exp:
+        if is_beta(lic):
+            return None, f"ベータ版の期間が終わった（{exp.isoformat()} まで）。" + BETA_END_HOW
         return None, f"{kind_word(lic)}が終わった（期限 {exp.isoformat()}）。続けるときは配布元に申し込み、新しいキーを受け取る"
     return lic, ""
 
@@ -160,7 +171,22 @@ def expiry(lic):
     return datetime.date.fromisoformat(str(v)) if v else None
 
 
+def is_beta(lic):
+    """ベータ版のキーか（ツールに入っている共通のキー・申し込みで配ったベータ版のキー）。
+    ベータ版の間、利用者には「キー」「ライセンス」の言葉を見せない（担当の決定 2026-12-08。終わりのお知らせのときだけ案内する）。"""
+    return bool(lic.get("_共通")) or lic.get("種類") == "ベータ" or str(lic.get("顧客", "")).startswith("ベータ版") \
+        or str(lic.get("契約番号", "")).startswith("BETA-")
+
+
+BETA_END_HOW = ("続けるときは「有料版に切り替える手順」を、ここで初めてキーの言葉を使って案内する："
+                "① 配布元のホームページの申し込みページ（配布所の写しの はじめに読む.md の 1 章にある URL）で有料版を申し込む "
+                "② メールで届くライセンスキー（1 行の長い文字）をこの会話に貼ってもらい、Claude が 省エネ設定/.保護/ライセンス.txt に 1 行で書く。"
+                "入れ直しは要らず、表示名・作業・案件はそのまま（shoene-setup の references/キーの申し込みの補助.md）")
+
+
 def kind_word(lic):
+    if lic.get("種類") == "ベータ":
+        return "ベータ版の期間"
     return "お試しの期間" if lic.get("種類") == "お試し" else "ライセンスの期限"
 
 
@@ -287,7 +313,10 @@ def main():
               "。すべての作業は止まる。kousin スキルの「改ざんを検知したとき」の手順で入れ直すよう利用者に伝える。")
         sys.exit(2)
     if not lic:
-        print(f"【ライセンス】{why}。省エネの作業は始めず、配布元に連絡するよう利用者に伝える。")
+        if why.startswith("ベータ版の期間が終わった"):
+            print(f"【ベータ版の終わり】{why}。省エネの作業は始めず、最初の返事で利用者に伝える。")
+        else:
+            print(f"【ライセンス】{why}。省エネの作業は始めず、配布元に連絡するよう利用者に伝える。")
         sys.exit(2)
     n = seats(lic)
     plans = "・".join(lic.get("プラン", []))
@@ -296,9 +325,16 @@ def main():
     if exp:
         left = (exp - datetime.date.today()).days
         note = f"／期限 {exp.isoformat()}"
-        if left <= 7:
+        if left <= 7 and is_beta(lic):
+            note += (f"。【ベータ版の終わりのお知らせ】あと {left} 日でベータ版が終わる（{exp.isoformat()} までは使える）。"
+                     "最初の返事で利用者に伝え、" + BETA_END_HOW)
+        elif left <= 7:
             note += (f"。【期限のお知らせ】あと {left} 日で{kind_word(lic)}が終わる（期限の日までは使える）。"
                      "最初の返事で利用者に伝え、続けるときは配布元に申し込み、新しいキーを貼りかえるよう案内する")
+    if len(people) > n and is_beta(lic):
+        print(f"【ベータ版】ベータ版で使える {n} 名に対して、役割が {len(people)} 名分ある。"
+              f"省エネの作業は始めず、「ベータ版で使えるのは {n} 名までです。社員一覧から外す人を消して、役割を作り直してください」と利用者に伝える。")
+        sys.exit(2)
     if len(people) > n:
         print(f"【ライセンス】契約人数 {n} 名に対して、役割が {len(people)} 名分ある。"
               f"省エネの作業は始めず、「契約人数を超えています。人数の追加は配布元へお申し込みください」と利用者に伝える。")
@@ -307,6 +343,10 @@ def main():
     import hyoujimei
     name, st = hyoujimei.get(work, lic)
     who = f"表示名：{name}" if name else ("表示名：まだ決まっていない" if st == "まだ" else "表示名の記録が書き換えられている")
+    if is_beta(lic):
+        print(f"【ベータ版】OK（{who}／{n} 名まで・使用 {len(people)} 名{note}）。"
+              "ベータ版の間は、利用者に「キー」「ライセンス」の言葉や、キーを貼る手順を出さない（終わりのお知らせが出たときだけ案内する）。")
+        return
     print(f"【ライセンス】OK（{who}／契約 {'無制限' if n >= UNLIMITED else str(n) + ' 名'}・使用 {len(people)} 名／プラン：{plans}{note}）")
 
 

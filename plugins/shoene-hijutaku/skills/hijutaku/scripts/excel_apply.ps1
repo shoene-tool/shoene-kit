@@ -7,7 +7,11 @@
 #                     {"op":"rename","sheet":"..","name":".."},
 #                     {"op":"add_sheet","name":"..","after":".."},
 #                     {"op":"print_area","sheet":"..","range":"$A$1:$H$22"},   印刷範囲（入力した一番下の行に合わせる）
-#                     {"op":"set","sheet":"..","cell":"A3","v":値か"=式"} ] }
+#                     {"op":"set","sheet":"..","cell":"A3","v":値か"=式"},
+#                     {"op":"col_width","sheet":"..","col":"B","w":16.5},  列の幅（xlsx_fit_cells.py --plan が作る。文字が切れないように）
+#                     {"op":"row_height","sheet":"..","row":10,"h":53},    行の高さ
+#                     {"op":"font_size","sheet":"..","cell":"B2","pt":9.5},  文字の大きさ（下限 7pt）
+#                     {"op":"wrap","sheet":"..","cell":"B2"} ] }              折り返し
 param([string]$tmpl, [string]$plan, [string]$out)
 $ErrorActionPreference = "Stop"
 $full = [System.IO.Path]::GetFullPath($out)
@@ -41,6 +45,10 @@ try {
         } else { $c.Value2 = [double]$v }
         $n++
       }
+      "col_width"    { $wb.Worksheets.Item($o.sheet).Columns.Item([string]$o.col).ColumnWidth = [double]$o.w }
+      "row_height"   { $wb.Worksheets.Item($o.sheet).Rows.Item([int]$o.row).RowHeight = [double]$o.h }
+      "font_size"    { $wb.Worksheets.Item($o.sheet).Range([string]$o.cell).Font.Size = [double]$o.pt }
+      "wrap"         { $wb.Worksheets.Item($o.sheet).Range([string]$o.cell).WrapText = $true }
       default { throw "知らない op: $($o.op)" }
     }
   }

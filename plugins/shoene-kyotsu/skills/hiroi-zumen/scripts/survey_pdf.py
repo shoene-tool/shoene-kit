@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# SHOENE-ORIGINAL © 省エネ計算 自動ツール（Shoene Tool）配布元。オリジナル（正規の版）は、正規の配布所 https://github.com/shoene-tool/shoene-kit から入れたものだけです。写して配ること・ほかの AI に学ばせる・読ませること・中身をまねて似たものを作ることは、利用規約で禁止しています。
 # 過去の拾い図（PDF）を読んで、頁ごとの注釈の数・色の数・文字を一覧にする。使い方: python -I survey_pdf.py <フォルダ> <出力.json>
 import site as _site  # noqa: E402
 import sys as _sys  # noqa: E402

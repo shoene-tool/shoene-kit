@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# SHOENE-ORIGINAL © 省エネ計算 自動ツール（Shoene Tool）配布元。オリジナル（正規の版）は、正規の配布所 https://github.com/shoene-tool/shoene-kit から入れたものだけです。写して配ること・ほかの AI に学ばせる・読ませること・中身をまねて似たものを作ることは、利用規約で禁止しています。
 r"""拾い図を PDF-XChange と同じ形式の注釈で描くための共通部品（hiroi_lib）。
 
 案件のデータは一切含まない。案件ごとの寸法・高さ・開口部は、案件フォルダの
@@ -23,7 +24,9 @@ import re
 import pymupdf as fitz
 
 RED, BLUE, MAG, GRN, ORG, BLK = (1, 0, 0), (0, 0, 1), (1, 0, 1), (0, 0.6, 0), (1, 0.5, 0), (0, 0, 0)
-GRY = (0.45, 0.45, 0.45)
+GRY = (0.45, 0.45, 0.45)   # 灰色・黒（BLK）は凡例に載せる線には使わない（01 の【必須】95・点検 50）
+PUR, TEAL, BRN, DPK = (0.5, 0, 0.7), (0, 0.55, 0.6), (0.6, 0.3, 0), (0.85, 0.2, 0.45)   # 色を増やすときはこれらを使う
+LEGEND_GRAY_CHROMA = 0.2   # RGB の最大−最小がこれ未満＝色の無い色（check_hiroi_all の 50 と同じ）
 WHITE = (1, 1, 1)
 # 文字はすべて游ゴシック。これまでの拾い図（PDF-XChange）と同じ「游ゴシック Medium」。
 FONTDIR = os.environ.get("HIROI_FONT_DIR", r"C:\Windows\Fonts")
@@ -40,8 +43,9 @@ LH = 1.3             # 行の高さ（文字の大きさの倍）
 AUTHOR = os.environ.get("HIROI_AUTHOR", "")
 
 
-HEIGHT_CODE = re.compile(r"^(H[0-9]+[A-Za-z]*|HP)(?=[\s　:：=0-9,]|$)")   # 使わない高さの名前（01 の【必須】62）
+HEIGHT_CODE = re.compile(r"^(H[0-9]{1,2}[A-Za-z]{0,2}|HP)(?=[\s　:：=,]|$)")   # 使わない高さの名前（01 の【必須】62）
 OPENING_LABEL = re.compile(r"^(W|AW|SD|D|AD|WD|FIX|SW)[-‐]?[0-9]+[A-Za-z]?$")   # 開口部番号の札（68）
+DOUBLE_TB = re.compile(r"\d\s*[×xX]\s*2(?![\d.,])|上下\s*の?\s*2\s*本|長さ\s*[×xX]\s*2")   # 熱橋の長さの二重計上（02 の 2.9）
 RS, RE = "\x01", "\x02"   # 箱の中で赤にする文字の始めと終わり（01 の【必須】65：計算書に入力する数値は赤文字）
 
 
@@ -143,6 +147,17 @@ def subset_yu_only(doc):
     return back
 
 
+def open_pg(doc, i, existing=True):
+    """doc の i 番目（0始まり）の頁の Pg を作る入口。先に作業用の頁（_tmp_page）を作ってから頁を取る
+    （Pg を作った後に _tmp_page を呼ぶと、頁が入れ替わって「page is None」で落ちる）。
+    existing=True なら、頁に前からある注釈を置き場の判定に読み込む（load_existing）。"""
+    _tmp_page(doc)
+    pg = Pg(doc[i])
+    if existing:
+        pg.load_existing()
+    return pg
+
+
 class Pg:
     """注釈だけで描く（頁の中身＝元図面は書き換えない）。座標は表示の向き（回転後）で渡す。"""
 
@@ -150,6 +165,13 @@ class Pg:
         self.p = page
         self.D = page.derotation_matrix
         self.doc = page.parent
+        self._obs = None          # 元図面の線・文字（表示の向き）。置き場所の判定（score・best・text_free）に使う
+        self._frame = None        # 図面枠（表示の向き）。best が枠の外の候補を外すのに使う
+        self.own_segs = []        # 自分で描いた線・矢印
+        self.own_boxes = []       # 自分で描いた文字の箱 (cx, cy, w, h, ang)
+        self.lead_segs = []       # 自分で描いた引出線 (x0, y0, x1, y1)。dim_lead が交わらない置き場を選ぶのに使う（check_hiroi_all 32）
+        self.two_segs = []        # 2点の線（短い寸法線など）。片方の端が札の縁にあれば check_hiroi_all 32 は引出線と数えるので、dim_lead もよける
+        self.rec = []             # 描いたものの記録（CAD 求積の頁は、これから DXF を書く：write_dxf）
 
     def poly(self, pts, color, w=2.5, closed=False, dashes=None, fill=None, subject=None, opacity=None):
         q = [fitz.Point(x) * self.D for x in pts]
@@ -160,6 +182,145 @@ class Pg:
             a.set_opacity(opacity)
         a.set_info(title=AUTHOR, subject=subject or ("ポリゴン" if closed else "ポリライン"))
         a.update()
+        self.rec.append(("poly", list(pts), color, w, closed, dashes, fill, opacity))
+        pp = list(pts) + ([pts[0]] if closed else [])
+        for i in range(len(pp) - 1):
+            self.own_segs.append((pp[i][0], pp[i][1], pp[i + 1][0], pp[i + 1][1]))
+        if len(pts) == 2 and not closed:
+            self.two_segs.append((pts[0][0], pts[0][1], pts[1][0], pts[1][1]))
+        return a
+
+    def load_existing(self):
+        """頁に前からある注釈（前の回・手で直したもの・別のスクリプト）を、置き場の判定に読み込む。
+        できた PDF に後から札や引出線を足すときは、Pg を作ったらすぐ呼ぶ（open_pg が呼ぶ。呼ばないと dim_lead は今ある札・線を知らずに重ねる）。
+        文字の箱は表示の向きの四角（回した札も軸にそろえた外側の四角＝よけ方が広くなる側）で入れる。"""
+        M = self.p.rotation_matrix
+        n = 0
+        for a in self.p.annots() or []:
+            t = a.type[1]
+            if t == "FreeText":
+                R = a.rect * M
+                R.normalize()
+                self.own_boxes.append(((R.x0 + R.x1) / 2, (R.y0 + R.y1) / 2, R.width, R.height, 0.0))
+                n += 1
+            elif t in ("Line", "PolyLine", "Polygon"):
+                v = [fitz.Point(q) * M for q in (a.vertices or [])]
+                pp = v + ([v[0]] if (t == "Polygon" and v) else [])
+                for i in range(len(pp) - 1):
+                    self.own_segs.append((pp[i].x, pp[i].y, pp[i + 1].x, pp[i + 1].y))
+                if t == "Line" and len(v) == 2:
+                    self.lead_segs.append((v[0].x, v[0].y, v[1].x, v[1].y))
+                elif t == "PolyLine" and len(v) == 2:
+                    self.two_segs.append((v[0].x, v[0].y, v[1].x, v[1].y))
+                n += 1
+        return n
+
+    def _touches_box(self, x, y, e=2.0):
+        """点が自分の文字の箱の縁の近く（e pt 以内）にあるか"""
+        for cx, cy, w, h, ang in self.own_boxes:
+            a_ = math.radians(-ang)
+            c, s_ = math.cos(a_), math.sin(a_)
+            dx, dy = x - cx, y - cy
+            u, v = dx * c + dy * s_, -dx * s_ + dy * c
+            if abs(u) <= w / 2 + e and abs(v) <= h / 2 + e and not (abs(u) < w / 2 - e and abs(v) < h / 2 - e):
+                return True
+        return False
+
+    def area_cross(self, x0, y0, x1, y1, color, w=0.8, dashes=(3, 2)):
+        """矩形の面積の範囲に、範囲と同じ色の点線で対角線の × を描く（01 の【必須】65・82。check_hiroi_all 26 が見る）。
+        color は範囲の線の色（塗りでなく線の色）を渡す。"""
+        out = []
+        for a_, b_ in (((x0, y0), (x1, y1)), ((x1, y0), (x0, y1))):
+            out.append(self.poly([a_, b_], color, w, dashes=dashes, subject="対角線"))
+        return out
+
+    def leader(self, box, target, color=BLK, w=0.5):
+        """引出線：文字の箱 box=(cx, cy, w, h, ang) のいちばん近い辺の中点から、指す所 target=(x, y) まで線を引く。
+        指す先の端に小さな点（黒丸）を付けて、どの線・どの部分の寸法かを分かるようにする（01 の【必須】86。check_hiroi_all 30 が見る）。"""
+        p0 = lead_end(*box, target)
+        a = self.p.add_line_annot(fitz.Point(p0) * self.D, fitz.Point(target) * self.D)
+        a.set_colors(stroke=color, fill=color)
+        a.set_border(width=w)
+        a.set_line_ends(fitz.PDF_ANNOT_LE_NONE, fitz.PDF_ANNOT_LE_CIRCLE)
+        a.set_info(title=AUTHOR, subject="引出線")
+        a.update()
+        self.own_segs.append((p0[0], p0[1], target[0], target[1]))
+        if self.lead_crosses(p0, target):
+            print("注意：引出線が前の引出線と交わる（%s の %s）。dim_lead(off=None) で置き場を選ぶ（check_hiroi_all 32）" % (self.p.number + 1, str(target)))
+        if self.lead_over_box(p0, target):
+            print("注意：引出線がほかの文字の箱の上を通る（%s の %s）。dim_lead(off=None) で置き場を選ぶ（check_hiroi_all 43）" % (self.p.number + 1, str(target)))
+        self.lead_segs.append((p0[0], p0[1], target[0], target[1]))
+        return a
+
+    def lead_over_box(self, p0, p1, skip=None):
+        """p0-p1 の線が、自分で描いたほかの文字の箱の上を通るか（01 の【必須】92）。
+        p0 が縁にある箱（自分の札）と skip の箱は数えない。箱の縁から 1pt 内側より中に入るときだけ数える。"""
+        for b in self.own_boxes:
+            if skip is not None and b == skip:
+                continue
+            cx, cy, w, h, ang = b
+            a_ = math.radians(-ang)
+            c, s_ = math.cos(a_), math.sin(a_)
+
+            def loc(x, y):
+                dx, dy = x - cx, y - cy
+                return dx * c + dy * s_, -dx * s_ + dy * c
+            u0, v0 = loc(*p0)
+            if abs(u0) <= w / 2 + 1.5 and abs(v0) <= h / 2 + 1.5:
+                continue
+            if _clip(u0, v0, *loc(*p1), max(w / 2 - 1.0, 0.1), max(h / 2 - 1.0, 0.1)):
+                return True
+        return False
+
+    def lead_crosses(self, p0, p1):
+        """p0-p1 の線が、これまでの引出線と途中で交わるか（端が触れるだけは数えない）"""
+        def cr(a, b, c, d, e=0.03):
+            den = (b[0] - a[0]) * (d[1] - c[1]) - (b[1] - a[1]) * (d[0] - c[0])
+            if abs(den) < 1e-9:
+                return False
+            t_ = ((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0])) / den
+            u_ = ((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / den
+            return e < t_ < 1 - e and e < u_ < 1 - e
+        if any(cr(p0, p1, (x0, y0), (x1, y1)) for x0, y0, x1, y1 in self.lead_segs):
+            return True
+        # 片方の端が札の縁にある2点の線（短い寸法線など）も、check_hiroi_all 32 は引出線と数える
+        return any(cr(p0, p1, (x0, y0), (x1, y1)) for x0, y0, x1, y1 in self.two_segs
+                   if self._touches_box(x0, y0) or self._touches_box(x1, y1))
+
+    LEAD_OFFS = [(18, -14), (-18, -14), (18, 14), (-18, 14), (0, -20), (0, 20), (22, 0), (-22, 0),
+                 (26, -22), (-26, -22), (26, 22), (-26, 22), (0, -30), (0, 30), (34, 0), (-34, 0)]
+
+    def dim_lead(self, target, s, off=None, color=BLK, ang=0.0, bg=False):
+        """寸法の文字を target から off だけ離した所に置き、引出線でつなぐ（線が短い・混みあう所の寸法。01 の【必須】78・86）。
+        off は引出線が 8pt 以上になるように取る（短すぎる引出線は check_hiroi_all 30 が止める）。
+        off=None（決まり）なら、前の引出線と交わらず（01 の【必須】90。check_hiroi_all 32）・ほかの文字の箱の上を通らず（92。43）、
+        元図面の線・文字・自分の線をいちばん隠さない置き場を LEAD_OFFS から選ぶ。off を渡しても交わるときは選び直す。"""
+        size = max(DIM_SIZE, MINSIZE)
+        w = tw(s, DIM_SIZE) + 2 * DIM_PAD + 1
+        h = DIM_SIZE * LH + 2 * DIM_PAD
+        cands = ([tuple(off)] if off is not None else []) + [o for o in self.LEAD_OFFS if off is None or tuple(o) != tuple(off)]
+        best = None
+        for k, o in enumerate(cands):
+            cx, cy = target[0] + o[0], target[1] + o[1]
+            p0 = lead_end(cx, cy, w, h, ang, target)
+            if self.lead_crosses(p0, target) or self.lead_over_box(p0, target):
+                continue
+            if off is not None and k == 0:
+                best = (0, o)
+                break
+            sc = score(self, cx, cy, w, h, ang)
+            if best is None or sc < best[0]:
+                best = (sc, o)
+                if sc == 0:
+                    break
+        if best is None:
+            best = (None, cands[0])
+            print("注意：引出線が交わらず・文字の箱の上も通らない置き場が無い（%s の %s）。目で見て直す（check_hiroi_all 32・43）" % (self.p.number + 1, str(target)))
+        o = best[1]
+        cx, cy = target[0] + o[0], target[1] + o[1]
+        a = self.dim(cx, cy, s, color=color, ang=ang, bg=bg)
+        box = self.own_boxes[-1]
+        self.leader(box, target, color)
         return a
 
     def arrow(self, p1, p2, color, w=1.0, both=True):
@@ -170,6 +331,7 @@ class Pg:
         a.set_line_ends(le if both else fitz.PDF_ANNOT_LE_NONE, le)
         a.set_info(title=AUTHOR, subject="矢印")
         a.update()
+        self.own_segs.append((p1[0], p1[1], p2[0], p2[1]))
         return a
 
     def mark(self, rect, color=RED, w=1.5):
@@ -291,6 +453,8 @@ class Pg:
             w = max(tw(l, size, bold) for l in s.split("\n")) + 2 * PAD + 1
         lines = wrap(s, size, w - 2 * PAD, bold)
         h = len(lines) * size * LH + 2 * PAD
+        self.own_boxes.append((x + w / 2, y + h / 2, w, h, 0.0))
+        self.rec.append(("text", (x, y, w, h), lines, size, color, 0.0, border, bg))
         return self._ft(fitz.Rect(x, y, x + w, y + h), s, lines, size, color, bold, border, bg)
 
     def dim(self, cx, cy, s, color=BLK, ang=0.0, border=False, bg=True, keep_color=True):
@@ -310,6 +474,8 @@ class Pg:
         w = tw(s, size) + 2 * PAD + 1
         h = size * LH + 2 * PAD
         r = fitz.Rect(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+        self.own_boxes.append((cx, cy, w, h, ang))
+        self.rec.append(("text", (cx - w / 2, cy - h / 2, w, h), [s], size, color, ang, border, bg))
         a = self._ft(r, s, [s], size, color, False, border, bg)
         if abs(ang) < 0.05:
             return a
@@ -327,15 +493,25 @@ class Pg:
         self.doc.xref_set_key(a.xref, "Rect", "[%g %g %g %g]" % (x0, y0, x1, y1))
         return a
 
-    def title(self, x=None, y=None, s="", size=12, frame=None):
+    def title(self, x=None, y=None, s="", size=12, frame=None, sub=None):
         """頁の題名。太字にせず、本文より 4pt 大きく（既定 16pt）。
         すぐには描かず、place_titles() で図面枠の内側の右上か右下の、図面の線・文字・ほかの注釈を隠さない所に置く
         （01 の【必須】21）。x, y は使わない（呼び方を前と同じにするため残してある）。
         frame：図面枠の Rect（頁の見た目の座標）。省略すると頁でいちばん大きい四角形の線を図面枠とみなす。"""
-        TITLE_TODO.append((self, s, size + 4, frame))
+        TITLE_TODO.append((self, s, size + 4, frame, sub))   # sub：題名の下の1行（例「面積は全てCAD求積とする。」）
 
 
 TITLE_TODO = []
+TITLE_GAP = 0.5      # 題名の箱と図面枠の線のすきま（pt）
+# 図面枠を手で決めるとき（全頁同じ枠の案件・見本・雛形）：案件のスクリプトで hl.FRAME_X0〜Y1 を入れる（表示の向きの pt）。
+# 4つとも入っていれば、その枠を全頁で使う。None のままなら頁ごとに図面枠を探す（find_frame）。
+FRAME_X0 = FRAME_Y0 = FRAME_X1 = FRAME_Y1 = None
+
+
+def frame_set():
+    """hl.FRAME_* が4つとも入っていれば、その四角（fitz.Rect）。無ければ None"""
+    v = (FRAME_X0, FRAME_Y0, FRAME_X1, FRAME_Y1)
+    return fitz.Rect(*v) if all(x is not None for x in v) else None
 
 
 def find_frame(page):
@@ -355,47 +531,36 @@ def _frame_of(drawings, W, H, M):
 
 def place_titles():
     """title() でためた題名を、図面枠の内側の右上か右下の、空いているほうに置く（01 の【必須】21）。
-    隠す線・文字・注釈がいちばん少なく、角にいちばん近い所を選ぶ。同じなら右上。すべての注釈を描いたあと、finish の前に呼ぶ。
+    隠す線・文字・注釈がいちばん少なく（文字の置き場と同じ数え方：線は1本ずつ箱にかかるかを見る）、角にいちばん近い所を選ぶ。
+    同じなら右上。すべての注釈を描いたあと、finish の前に呼ぶ。
     表題欄の上に置きたいときは、title(frame=Rect(…)) で枠の下端を表題欄の上の線にする。"""
-    for g, s, size, frame in TITLE_TODO:
-        page = g.p
-        W, H = page.rect.width, page.rect.height
-        M = page.rotation_matrix
-        drs = page.get_drawings()   # 建築の図面では数万本あるので 1 回だけ読む
-        fr = frame or _frame_of(drs, W, H, M)
-        tw_ = max(tw(l, size, False) for l in s.split("\n")) + 2 * PAD + 1
-        th_ = size * LH + 2 * PAD
-        # 候補（右上・右下の角の近く）の範囲にかかるものだけを数える（頁の全部と比べると、1 頁で何分もかかる）
-        zones = [fitz.Rect(fr.x1 - 3 - tw_ - 5 * 49 - 2, y0 - 2 - 75 * (dy < 0), fr.x1, y0 + th_ + 2 + 75 * (dy > 0))
-                 for y0, dy in ((fr.y0 + 3, 1), (fr.y1 - 3 - th_, -1))]
-
-        def near(r):
-            return any(r.intersects(z) for z in zones)
-        obs = [r for r in (fitz.Rect(w_[:4]) * M for w_ in page.get_text("words")) if near(r)]
-        for dr in drs:
-            r = dr["rect"] * M
-            if r.width > 0.5 * W or r.height > 0.5 * H:
-                continue
-            if near(r):
-                obs.append(r)
-        for a in page.annots():
-            r = a.rect * M
-            if near(r):
-                obs.append(r)
-        cands = []
-        for corner, y0, dy in (("右上", fr.y0 + 3, 1), ("右下", fr.y1 - 3 - th_, -1)):
+    for item in TITLE_TODO:
+        g, s, size, frame = item[:4]
+        sub = item[4] if len(item) > 4 else None
+        fr = frame or _pg_frame(g)
+        tw_ = max([tw(l, size, False) for l in s.split("\n")] + ([tw(sub, 9, False)] if sub else [])) + 2 * PAD + 1
+        th0 = size * LH + 2 * PAD
+        th_ = th0 + (9 * LH + 2 * PAD + 2 if sub else 0)
+        res = []
+        # 縦は図面枠の線に接するところから探す（枠のすぐ内側に通り芯の記号が並ぶ図面で、3pt あけると記号にかかって下へずれるため）
+        for corner, y_start, dy in (("右上", fr.y0 + TITLE_GAP, 1), ("右下", fr.y1 - TITLE_GAP - th_, -1)):
+            cands = []
             for k in range(50):            # 右端から左へ 250pt まで
                 for m in range(16):        # 角から縦に 80pt まで
                     x = fr.x1 - 3 - tw_ - 5 * k
-                    y = y0 + dy * 5 * m
-                    r = fitz.Rect(x - 2, y - 2, x + tw_ + 2, y + th_ + 2)
-                    hit = sum(1 for o in obs if r.intersects(o))
-                    cands.append((hit, 0.01 * (5 * k + 5 * m), corner != "右上", x, y, corner))
-        hit, _, _, x, y, corner = min(cands)
-        if hit:
+                    y = y_start + dy * 5 * m
+                    cands.append((x + tw_ / 2, y + th_ / 2, 0.0, 0.01 * (5 * k + 5 * m)))
+            b = best(g, tw_, th_, cands, margin=TITLE_GAP)
+            if b:
+                res.append((b[0], corner, b[1] - tw_ / 2, b[2] - th_ / 2))
+        res.sort(key=lambda r: (round(r[0], 1), r[1] != "右上"))
+        v, corner, x, y = res[0]
+        if v >= 1:
             print("題名の置き場所：どこも何かにかかる（いちばん少ない所に置いた。PDF-XChange で確かめる）:", s)
         g.text(x, y, s, BLK, size, bold=False)
-        print("題名", s, "→", corner, round(x), round(y))
+        if sub:
+            g.text(x, y + th0 + 2, sub, BLK, 9, bold=False, border=False, bg=False)   # 説明の1行は枠無し・白地無し（01 の【必須】72）
+        print("題名", s, "→", corner, round(x), round(y), "隠す線", round(v, 1))
     TITLE_TODO.clear()
 
 
@@ -404,6 +569,8 @@ def legend(pg, x, y, items):
     items: (色, 文字, 破線, 塗りの色=None, 塗りの濃さ)"""
     for i, it in enumerate(items):
         color, label, dashes = it[:3]
+        if max(color[:3]) - min(color[:3]) < LEGEND_GRAY_CHROMA:
+            print("【NG】凡例の線「%s」が色の無い色 %s（黒・灰色・白とそれに近い色は使わない。PUR・TEAL・BRN・DPK などに。【必須】95）" % (label, tuple(color)))
         fill = it[3] if len(it) > 3 else None
         op = it[4] if len(it) > 4 else AREA_OP
         yy = y + i * 16
@@ -489,6 +656,339 @@ def finish(doc, out_path):
 
 
 # ---------------- グレースケールの確かめ（01 の【必須】グレースケール） ----------------
+
+# ---------------- 文字の置き場所（線・矢印・文字を隠さない所を選ぶ。01 の【必須】26・33） ----------------
+def _pg_frame(pg):
+    """その頁の図面枠（表示の向き）。hl.FRAME_* が入っていればそれ、無ければ一度だけ探す。"""
+    fs = frame_set()
+    if fs is not None:
+        return fs
+    if pg._frame is None:
+        pg._frame = find_frame(pg.p)
+    return pg._frame
+
+
+CELL = 20.0
+W_DRAW, W_WORD, W_OWN, W_BOX = 1.0, 3.0, 30.0, 100.0
+
+
+def _clip(u1, v1, u2, v2, hw, hh):
+    """線分が原点中心・半幅 hw・半高 hh の箱にかかるか（Liang-Barsky）"""
+    t0, t1 = 0.0, 1.0
+    du, dv = u2 - u1, v2 - v1
+    for p, q in ((-du, u1 + hw), (du, hw - u1), (-dv, v1 + hh), (dv, hh - v1)):
+        if abs(p) < 1e-12:
+            if q < 0:
+                return False
+        else:
+            t = q / p
+            if p < 0:
+                t0 = max(t0, t)
+            else:
+                t1 = min(t1, t)
+            if t0 > t1:
+                return False
+    return True
+
+
+def _obs_build(pg):
+    page = pg.p
+    M = page.rotation_matrix
+    segs = []
+    for dr in page.get_drawings():
+        for it in dr["items"]:
+            k = it[0]
+            if k == "l":
+                pts = [it[1] * M, it[2] * M]
+            elif k == "c":
+                pts = [it[1] * M, it[2] * M, it[3] * M, it[4] * M]
+            elif k == "re":
+                r = it[1]
+                pts = [r.tl * M, r.tr * M, r.br * M, r.bl * M, r.tl * M]
+            elif k == "qu":
+                q = it[1]
+                pts = [q.ul * M, q.ur * M, q.lr * M, q.ll * M, q.ul * M]
+            else:
+                continue
+            for i in range(len(pts) - 1):
+                segs.append((pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y, W_DRAW))
+    for w_ in page.get_text("words"):
+        r = fitz.Rect(w_[:4]) * M
+        segs += [(r.x0, r.y0, r.x1, r.y0, W_WORD), (r.x1, r.y0, r.x1, r.y1, W_WORD), (r.x1, r.y1, r.x0, r.y1, W_WORD),
+                 (r.x0, r.y1, r.x0, r.y0, W_WORD), (r.x0, (r.y0 + r.y1) / 2, r.x1, (r.y0 + r.y1) / 2, W_WORD)]
+    grid = {}
+    for n, (x1, y1, x2, y2, _) in enumerate(segs):
+        for gx in range(int(min(x1, x2) // CELL), int(max(x1, x2) // CELL) + 1):
+            for gy in range(int(min(y1, y2) // CELL), int(max(y1, y2) // CELL) + 1):
+                grid.setdefault((gx, gy), []).append(n)
+    pg._obs = (segs, grid)
+
+
+def _box_corners(cx, cy, w, h, ang):
+    a = math.radians(-ang)          # 表示の座標（y 下向き）では反時計回り ang は -ang
+    c, s_ = math.cos(a), math.sin(a)
+    out = []
+    for u, v in ((-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2)):
+        out.append((cx + u * c - v * s_, cy + u * s_ + v * c))
+    return out
+
+
+def score(pg, cx, cy, w, h, ang=0.0, detail=False):
+    """箱 (中心 cx,cy・幅 w・高さ h・反時計回り ang 度) が隠す線の重み。0 なら何も隠さない。"""
+    if pg._obs is None:
+        _obs_build(pg)
+    segs, grid = pg._obs
+    a = math.radians(-ang)
+    c, s_ = math.cos(a), math.sin(a)
+    hw, hh = w / 2, h / 2
+
+    def loc(x, y):
+        dx, dy = x - cx, y - cy
+        return dx * c + dy * s_, -dx * s_ + dy * c
+
+    cs = _box_corners(cx, cy, w, h, ang)
+    xs, ys = [p[0] for p in cs], [p[1] for p in cs]
+    seen = set()
+    tot = 0.0
+    nd = no = nb = 0
+    for gx in range(int(min(xs) // CELL), int(max(xs) // CELL) + 1):
+        for gy in range(int(min(ys) // CELL), int(max(ys) // CELL) + 1):
+            for n in grid.get((gx, gy), ()):
+                if n in seen:
+                    continue
+                seen.add(n)
+                x1, y1, x2, y2, wt = segs[n]
+                u1, v1 = loc(x1, y1)
+                u2, v2 = loc(x2, y2)
+                if _clip(u1, v1, u2, v2, hw, hh):
+                    tot += wt
+                    nd += 1
+    for x1, y1, x2, y2 in pg.own_segs:
+        u1, v1 = loc(x1, y1)
+        u2, v2 = loc(x2, y2)
+        if _clip(u1, v1, u2, v2, hw, hh):
+            tot += W_OWN
+            no += 1
+    for b in pg.own_boxes:
+        bc = _box_corners(*b)
+        hit = any(_clip(*loc(*bc[i]), *loc(*bc[(i + 1) % 4]), hw, hh) for i in range(4))
+        u, v = loc(b[0], b[1])
+        inside = abs(b[4]) < 1 and abs(cx - b[0]) <= b[2] / 2 and abs(cy - b[1]) <= b[3] / 2   # 前の箱の中にすっぽり入る（札が式の箱の中に入るのを防ぐ）
+        if hit or inside or (abs(u) <= hw and abs(v) <= hh):
+            tot += W_BOX
+            nb += 1
+    return (tot, nd, no, nb) if detail else tot
+
+
+def best(pg, w, h, cands, near=None, margin=2):
+    """cands: (cx, cy, ang, 罰点) の中から、隠す線が一番少ない所。margin：図面枠の線から離す幅（pt）"""
+    bestv = None
+    free = None          # 何も隠さない候補のうち、罰点（＝線からの遠さ）が一番小さい所（01 の【必須】33：隠れないぎりぎりの位置）
+    for cx, cy, ang, pen in cands:
+        fr = _pg_frame(pg)
+        if cx - w / 2 < fr.x0 + margin or cx + w / 2 > fr.x1 - margin or cy - h / 2 < fr.y0 + margin or cy + h / 2 > fr.y1 - margin:
+            if abs(ang) < 1:
+                continue
+        sc = score(pg, cx, cy, w, h, ang)
+        v = sc + pen
+        if near is not None and sc < 0.5 and pen <= near and (free is None or pen < free[0]):
+            free = (pen, cx, cy, ang)
+        if bestv is None or v < bestv[0]:
+            bestv = (v, cx, cy, ang)
+    if free is not None:
+        return free
+    if bestv is None:
+        cx, cy, ang, pen = cands[0]
+        bestv = (score(pg, cx, cy, w, h, ang) + pen, cx, cy, ang)
+    return bestv
+
+
+def box_size(s, size=MINSIZE, w=None, bold=False):
+    size = max(size, MINSIZE)
+    if w is None:
+        w = max(tw(l, size, bold) for l in s.split("\n")) + 2 * PAD + 1
+    lines = wrap(s.replace("\n　", ""), size, w - 2 * PAD, bold)
+    return w, len(lines) * size * LH + 2 * PAD
+
+
+def text_free(pg, s, region, pref, color=BLK, size=MINSIZE, w=None, step=6, border=True, keep_color=False):
+    """注記の箱：region (x0,y0,x1,y1) の中で、pref (左上) に近く、線・文字を隠さない所に置く"""
+    W_, H_ = box_size(s, size, w)
+    x0, y0, x1, y1 = region
+    cands = []
+    y = y0
+    while y + H_ <= y1:
+        x = x0
+        while x + W_ <= x1:
+            cands.append((x + W_ / 2, y + H_ / 2, 0.0, 0.02 * (abs(x - pref[0]) + abs(y - pref[1]))))
+            x += step
+        y += step
+    b = best(pg, W_, H_, cands)
+    return pg.text(b[1] - W_ / 2, b[2] - H_ / 2, s, color, size, w=W_, border=border, keep_color=keep_color), b[0]
+
+
+def report(pg, name):
+    """文字の箱が隠している線の数（確かめ用）"""
+    out = []
+    boxes = list(pg.own_boxes)
+    for i, b in enumerate(boxes):
+        pg.own_boxes = boxes[:i] + boxes[i + 1:]
+        v = score(pg, *b, detail=True)
+        if v[0] > 0:
+            out.append((round(v[0], 1), v[1], v[2], v[3], tuple(round(t) for t in b[:2])))
+    pg.own_boxes = boxes
+    return out
+
+
+def line_pen(pg, p0, p1):
+    """引出線 p0→p1 が、自分の文字の箱・線を横切る重み（文字を線で消さないため）"""
+    v = 0.0
+    for b in pg.own_boxes:
+        cx, cy, w, h, ang = b
+        a = math.radians(-ang)
+        c, s_ = math.cos(a), math.sin(a)
+
+        def loc(x, y):
+            dx, dy = x - cx, y - cy
+            return dx * c + dy * s_, -dx * s_ + dy * c
+        if _clip(*loc(*p0), *loc(*p1), w / 2, h / 2):
+            v += W_BOX
+    for x1, y1, x2, y2 in pg.own_segs:
+        # 端を共有する線（引出線の元の壁）は数えない
+        if min(math.hypot(p0[0] - x, p0[1] - y) for x, y in ((x1, y1), (x2, y2))) < 1.0:
+            continue
+        d1 = (p1[0] - p0[0], p1[1] - p0[1])
+        d2 = (x2 - x1, y2 - y1)
+        den = d1[0] * d2[1] - d1[1] * d2[0]
+        if abs(den) < 1e-9:
+            continue
+        t = ((x1 - p0[0]) * d2[1] - (y1 - p0[1]) * d2[0]) / den
+        u = ((x1 - p0[0]) * d1[1] - (y1 - p0[1]) * d1[0]) / den
+        if 0.02 < t < 0.98 and 0 <= u <= 1:
+            v += 10.0
+    return v
+
+
+def lead_end(cx, cy, w, h, ang, p0):
+    cs = _box_corners(cx, cy, w, h, ang)
+    mids = [((cs[i][0] + cs[(i + 1) % 4][0]) / 2, (cs[i][1] + cs[(i + 1) % 4][1]) / 2) for i in range(4)]
+    return min(mids, key=lambda q: math.hypot(q[0] - p0[0], q[1] - p0[1]))
+
+
+# ---------------- CAD 求積の頁：描いた記録（Pg.rec）から DXF を書く（01 の 3.5・【必須】43） ----------------
+_ACI = {1: (1, 0, 0), 2: (1, 1, 0), 3: (0, 1, 0), 4: (0, 1, 1), 5: (0, 0, 1), 6: (1, 0, 1), 7: (0, 0, 0), 8: (0.5, 0.5, 0.5), 30: (1, 0.5, 0)}
+
+
+def _aci(c):
+    return min(_ACI, key=lambda k: sum((a - b) ** 2 for a, b in zip(_ACI[k], c)))
+
+
+def _tc(c):
+    return (int(c[0] * 255) << 16) + (int(c[1] * 255) << 8) + int(c[2] * 255)
+
+
+def write_dxf(path, rec, S, X0, Y1, head=None):
+    """rec（頁の座標 pt）を実寸 mm の DXF に。S＝pt/mm（縮尺）。原点は図面枠の左下。"""
+    M = lambda x, y: ((x - X0) / S, (Y1 - y) / S)
+    with open(path, "w", encoding="cp932", errors="replace", newline="\r\n") as f:
+        def wr(*kv):
+            for k, v in zip(kv[::2], kv[1::2]):
+                f.write(f"{k}\n{v}\n")
+
+        def col(c):
+            wr(62, _aci(c), 420, _tc(c))
+        wr(0, "SECTION", 2, "ENTITIES")
+        for e in rec:
+            if e[0] == "poly":
+                _, pts, c, w, closed, dashes, fill, op = e
+                mm = [M(*p) for p in pts]
+                if fill is not None and closed and len(mm) >= 3:
+                    wr(0, "HATCH", 8, "FILL")
+                    col(fill)
+                    wr(10, 0, 20, 0, 30, 0, 210, 0, 220, 0, 230, 1, 2, "SOLID", 70, 1, 71, 0, 91, 1, 92, 2, 72, 0, 73, 1, 93, len(mm))
+                    for x, y in mm:
+                        wr(10, f"{x:.2f}", 20, f"{y:.2f}")
+                    wr(97, 0, 75, 0, 76, 1, 98, 0)
+                pp = mm + ([mm[0]] if closed else [])
+                ly = "LINE_DASH" if dashes else "LINE"
+                for i in range(len(pp) - 1):
+                    (x1, y1), (x2, y2) = pp[i], pp[i + 1]
+                    if abs(x1 - x2) + abs(y1 - y2) < 0.01:
+                        continue
+                    wr(0, "LINE", 8, ly)
+                    col(c)
+                    wr(10, f"{x1:.2f}", 20, f"{y1:.2f}", 11, f"{x2:.2f}", 21, f"{y2:.2f}")
+            else:
+                _, (x, y, w, h), lines, size, c, ang, border, bg = e
+                cx, cy = x + w / 2, y + h / 2
+                ca, sa = math.cos(math.radians(ang)), math.sin(math.radians(ang))
+                R = lambda px, py: (cx + (px - cx) * ca + (py - cy) * sa, cy - (px - cx) * sa + (py - cy) * ca)
+                if border:
+                    bx = [R(x, y), R(x + w, y), R(x + w, y + h), R(x, y + h), R(x, y)]
+                    for i in range(4):
+                        (x1, y1), (x2, y2) = M(*bx[i]), M(*bx[i + 1])
+                        wr(0, "LINE", 8, "TEXTBOX", 62, 7, 10, f"{x1:.2f}", 20, f"{y1:.2f}", 11, f"{x2:.2f}", 21, f"{y2:.2f}")
+                yb = y + PAD + size * 0.95
+                for ln in lines:
+                    if ln:
+                        X, Y = M(*R(x + PAD, yb))
+                        wr(0, "TEXT", 8, "TEXT")
+                        col(c)
+                        wr(10, f"{X:.2f}", 20, f"{Y:.2f}", 40, f"{size * 0.8 / S:.1f}", 1, plain(ln), 50, f"{ang:.2f}")
+                    yb += size * LH
+        if head:
+            wr(0, "TEXT", 8, "TEXT", 62, 7, 10, "0", 20, f"{-12 / S:.1f}", 40, f"{8 * 0.8 / S:.1f}", 1, head)
+        wr(0, "ENDSEC", 0, "EOF")
+
+
+def bake_pages(doc, idxs):
+    """指定の頁だけ、注釈を頁の中身に焼き込む（CAD の図を印刷した PDF と同じ形）"""
+    tmp = fitz.open()
+    for i in idxs:
+        tmp.insert_pdf(doc, from_page=i, to_page=i)
+    tmp.bake(annots=True, widgets=True)
+    for k, i in enumerate(idxs):
+        doc.delete_page(i)
+        doc.insert_pdf(tmp, from_page=k, to_page=k, start_at=i)
+
+
+def word_boxes(page, display=True):
+    """元図面の語の枠を、文字の基線（origin）・向き（dir）・大きさ・ascender/descender から作り直して返す：[(Rect, 語), ...]。
+    PyMuPDF の get_text("words") は、逆向き（dir＝(-1,0) など）の文字で枠を基線の反対側に出す（縦に見える寸法で 6pt ほどずれる）。
+    参照数値の赤枠（mark）・印と数字の位置の点検は、この枠を使う。display=True で表示の座標（rotation_matrix をかけた）。"""
+    M = page.rotation_matrix if display else fitz.Matrix(1, 0, 0, 1, 0, 0)
+    out = []
+    for b in page.get_text("rawdict")["blocks"]:
+        for ln in b.get("lines", []):
+            dx, dy = ln["dir"]
+            ux, uy = dy, -dx                      # 文字の「上」の向き（dir＝(1,0) で上＝(0,-1)）
+            cur, pts = "", []
+
+            def flush():
+                if cur.strip() and pts:
+                    xs = [p[0] for p in pts]
+                    ys = [p[1] for p in pts]
+                    out.append((fitz.Rect(min(xs), min(ys), max(xs), max(ys)) * M, cur.strip()))
+            for sp in ln["spans"]:
+                asc, desc, size = sp["ascender"], sp["descender"], sp["size"]
+                for ch in sp["chars"]:
+                    if ch["c"].isspace():
+                        flush()
+                        cur, pts = "", []
+                        continue
+                    ox, oy = ch["origin"]
+                    r = fitz.Rect(ch["bbox"])
+                    # 文字の進む向きの範囲は bbox のまま、上下の向きは基線から asc・desc で作る
+                    a0 = (r.x0 - ox) * dx + (r.y0 - oy) * dy
+                    a1 = (r.x1 - ox) * dx + (r.y1 - oy) * dy
+                    for a in (a0, a1):
+                        for v in (asc * size, desc * size):
+                            pts.append((ox + dx * a + ux * v, oy + dy * a + uy * v))
+                    cur += ch["c"]
+            flush()
+    return out
+
+
 def color_pages(doc, pages=None, dpi=30, tol=30, limit=0.0001):
     """注釈を除いた頁の絵に色（R・G・B の差が tol を超える画素）が残る頁を返す。[(頁番号1始まり, 割合), ...]"""
     bad = []
@@ -561,7 +1061,7 @@ def place_verified(src_pdf, dest_pdf, gray_pages=None, wait=30):
 
 
 # ---------------- 出す前の点検（01 の 3.3b・3.6） ----------------
-WIDTHS = (0, 0.5, 0.6, 0.8, 1.0, 1.2, 1.5, 2.5)   # 3.3b の線の太さ（pt）。0 はラベル・数字の箱（ふち無し）
+WIDTHS = (0, 0.5, 0.6, 0.8, 1.0, 1.2, 1.5, 1.6, 2.5)   # 3.3b の線の太さ（pt）。0 はラベル・数字の箱（ふち無し）。1.6：範囲の外形が図面の線に対して細すぎるとき
 ARROW_W_HOUI = 1.4                                # 方位確認の頁の方位の矢印（線・ポリライン）だけ 1.4 も良い
 
 
@@ -678,7 +1178,7 @@ def _seg_hits_rect(p, q, R):
 def checkback_59_70(path_or_doc):
     """見た目の決まり（01 の【必須】59〜70）のうち道具で見られるものを見る。返り値 (ng, warn)：[文字列]。
     NG：高さの名前が H3・H3N・HP の形（62）／高さの札に枠（63）／矢印が文字の箱に重なる（61）／
-        熱橋の頁の題名に「見下げ」「見上げ」が無い（67）／温度差係数の頁の題名が「温度差係数判定」でない（70）／
+        熱橋の頁の題名に「見下げ」「見上げ」が無い（67。断面図・立面図の頁は除く）／熱橋の長さを上下2本にしている「×2」（02 の 2.9）／温度差係数の頁の題名が「温度差係数判定」でない（70）／
         備考の1行に「・」の項目が2つ以上（59）
     注意：備考の項目が4つ以上（59：作図で示す）／壁の頁の開口部番号の札 W1・AW2 など（68）
     方位の円弧（60）・台形の CAD 求積（64）・赤文字と対角線（65）・垂直の熱橋の丸（66）・式と図が同じ頁（69）は目で見る。"""
@@ -709,7 +1209,7 @@ def checkback_59_70(path_or_doc):
             if (HEIGHT_CODE.match(first) or ("高さ" in head and len(c) <= 24 and chr(10) not in c)) and bw > 0:
                 ng.append(f"頁{n} 高さの札「{first[:16]}」に枠がある（63。枠無し・矢印と同じ向き）")
             if "壁" in title and "開口" not in title and OPENING_LABEL.match(first):
-                warn.append(f"頁{n} 壁の頁に開口部番号の札「{first}」（68。開口部番号の拾いはしない）")
+                ng.append(f"頁{n} 壁の頁に開口部番号の札「{first}」（68・91。開口部番号の拾いはしない）")
             if first.startswith("備考"):
                 items = 0
                 for ln in c.split(chr(10))[1:]:
@@ -728,11 +1228,125 @@ def checkback_59_70(path_or_doc):
                 if any(_seg_hits_rect(pts[k], pts[k + 1], a.rect) for k in range(len(pts) - 1)):
                     ng.append(f"頁{n} 矢印が文字の箱「{c.split(chr(10))[0][:14]}」に重なる（61。重ねず、すぐ近くに）")
                     break
-        if "熱橋" in title and "見下げ" not in title and "見上げ" not in title:
+        if "熱橋" in title:
+            for a, c in fts:
+                if DOUBLE_TB.search(c):
+                    ng.append(f"頁{n} 熱橋の長さを上下2本にしている「{c.split(chr(10))[0][:20]}」"
+                              f"（取合い1か所につき1本。上下の住戸は ψ を按分。同じ取合いが2か所なら2つに分けて書く。02 の 2.9）")
+                    break
+        if "熱橋" in title and "見下げ" not in title and "見上げ" not in title and "断面" not in title and "立面" not in title \
+                and not title.startswith("集計表"):   # 断面図・立面図の熱橋と、集計表の頁（図の無い長さの表）は見下げ／見上げが無い
             ng.append(f"頁{n} 熱橋の頁の題名に「見下げ図」か「見上げ図」が無い（67）：{title[:30]}")
         if "温度差係数" in title and "温度差係数判定" not in title:
             ng.append(f"頁{n} 温度差係数の頁の題名は「温度差係数判定」（70）：{title[:30]}")
     return list(dict.fromkeys(ng)), list(dict.fromkeys(warn))
+
+
+FLOOR_KIND = re.compile(r"外気(に接する)?床|^(床|土間床|その他の床|一般の床)([\s（(①-⑳0-9]|$)")
+
+
+# 住戸ごとの色分け（床面積の頁。01 の【必須】79「101〜104 の共同住宅なら4色。似た色を隣に置かない」）。
+# 色相を 45 度ずつずらした 8 色（塗りは透け 0.35〜0.5 で使う）。線は同じ色相の濃い色。
+UNIT_PALETTE = [
+    ((1.0, 0.6, 0.6), (0.85, 0.1, 0.1)),    # 0 赤
+    ((1.0, 0.8, 0.5), (0.9, 0.5, 0.0)),     # 1 橙
+    ((1.0, 0.95, 0.5), (0.7, 0.6, 0.0)),    # 2 黄
+    ((0.6, 0.9, 0.6), (0.0, 0.55, 0.0)),    # 3 緑
+    ((0.55, 0.9, 0.9), (0.0, 0.55, 0.6)),   # 4 水色
+    ((0.6, 0.7, 1.0), (0.1, 0.2, 0.9)),     # 5 青
+    ((0.8, 0.65, 1.0), (0.45, 0.15, 0.8)),  # 6 紫
+    ((1.0, 0.7, 1.0), (0.8, 0.1, 0.7)),     # 7 桃
+]
+UNIT_NAME = re.compile(r"([1-9][0-9]{2})\s*(?:号室|住戸)|住戸\s*([0-9]{1,3}|[A-Z])(?![0-9A-Za-z])")  # 101号室・101住戸・住戸1・住戸A（寸法の 610 は数えない）
+
+
+def _hue_gap(a, b, n=len(UNIT_PALETTE)):
+    d = abs(a - b) % n
+    return min(d, n - d)
+
+
+def unit_colors(units, neighbors=None):
+    """住戸の名前の並び units（例 ["101","102","103","104"]）に、UNIT_PALETTE の色を割り当てる（01 の【必須】79）。
+    neighbors：{住戸: [隣の住戸, …]}（壁・床で接する住戸）。無ければ並びの前後を隣とみなす。
+    使っていない色の中から、隣どうしの色相の差がいちばん大きくなる色を選ぶ（住戸の数だけ色を使い、似た色を隣に置かない）。
+    返り値：{住戸: (塗り, 線)}。9戸以上は色を使い回すが、隣どうしは同じ色にしない。"""
+    units = list(units)
+    if neighbors is None:
+        neighbors = {u: [v for v in (units[i - 1] if i > 0 else None, units[i + 1] if i + 1 < len(units) else None) if v]
+                     for i, u in enumerate(units)}
+    pick = {}
+    n = len(UNIT_PALETTE)
+    for u in units:
+        near = [pick[v] for v in neighbors.get(u, []) if v in pick]
+        used = set(pick.values())
+
+        def score(c):
+            gap = min([_hue_gap(c, k) for k in near] or [n])
+            return (c not in used, gap, -c)
+        pick[u] = max(range(n), key=score)
+    return {u: UNIT_PALETTE[c] for u, c in pick.items()}
+
+
+def checkback_72_76(path_or_doc):
+    """見た目の決まり（01 の【必須】72〜76）のうち道具で見られるものを見る。返り値 (ng, warn)：[文字列]。
+    NG：「面積は全てCAD求積とする。」などの CAD求積の説明の箱に枠がある（72）／
+        床の頁の図の中に「外気床」「床」など床の種類の札（74：凡例の色分けで示すので、図には寸法と求積番号だけ。凡例の文字＝地無しは除く）
+        1頁に説明の箱（2行以上か 25 字以上。式の箱・凡例・備考・題名は除く）が3つ以上（76・80：1つの箱にまとめて改行で整理。2回目の指摘なので NG）／
+        壁・床の頁で文字の箱が10個以上あるのに、白地の箱がある（77：注釈が多い頁は bg=False にして拾い線に近づける）
+    注意：床面積の頁で、住戸の名前（101号室・住戸1 など）が2つ以上あるのに、塗りの色が住戸の数より少ない（79：住戸ごとに色分け。unit_colors）
+    文字の箱どうしの重なり（73）は check_hiroi_all の annot_layout が NG にする。引出線（75）・寸法線（78）は目で見る。"""
+    doc = fitz.open(path_or_doc) if isinstance(path_or_doc, str) else path_or_doc
+    ng, warn = [], []
+    for i, page in enumerate(doc):
+        n = i + 1
+        notes = 0
+        tit, n_ft, n_white, units, fills = [], 0, 0, set(), set()
+        n_decl = 0
+        for a in page.annots():
+            if a.type[1] in ("Polygon", "Square") and (a.colors or {}).get("fill"):
+                fills.add(tuple(round(x, 2) for x in a.colors["fill"]))
+            if a.type[1] != "FreeText":
+                continue
+            c = (a.info.get("content") or "").replace(chr(13), chr(10)).strip()
+            if not c or _ft_size(doc, a) >= 14:
+                tit.append(c.replace(chr(10), " "))
+                continue                     # 題名
+            n_ft += 1
+            bw_ = (a.border or {}).get("width") or 0
+            is_formula = ("＝" in c and ("㎡" in c or "m" in c)) and bw_ > 0
+            if list((a.colors or {}).get("stroke") or []) == [1.0, 1.0, 1.0] and not is_formula:
+                n_white += 1                 # 箱の地（/C）が白（枠付きの算定式の箱は白地にする決まり＝84 なので数えない）
+            for m in UNIT_NAME.finditer(c):
+                units.add(m.group(1) or m.group(2))
+            mN = re.search(r"住戸の数\s*([0-9]+)", c)     # 「住戸の数 24」の形（番号だけの札は住戸と数えられないため）
+            if mN:
+                n_decl = max(n_decl, int(mN.group(1)))   # 札の名前と重ねて数えない
+            first = c.split(chr(10))[0].strip()
+            bw = (a.border or {}).get("width") or 0
+            if "CAD求積" in c and ("とする" in c or "全て" in c) and bw > 0:
+                ng.append(f"頁{n} CAD求積の説明の箱「{first[:16]}」に枠がある（72。ふち 0 にする）")
+            legend = not (a.colors or {}).get("stroke")   # 凡例の文字はふち無し・地無し（3.3b）。図の中の札は白地
+            cad_area = re.search(r"[0-9]+\.[0-9]{2,3}\s*㎡", c) and not re.search(r"[×＝＋=+*]", c)   # CAD求積の範囲の面積の札「土間床 58.70㎡」（83）は床の種類の札と見ない
+            if chr(10) not in c and len(c) <= 24 and FLOOR_KIND.search(c) and not legend and not cad_area and not c.startswith(("凡例", "拾い図")):
+                ng.append(f"頁{n} 図の中に床の種類の札「{c[:16]}」（74。凡例の色分けで示すので、図には寸法と求積番号だけ）")
+            if c.startswith(("凡例", "備考", "拾い図")) or ("＝" in c and ("㎡" in c or "m" in c)):
+                continue
+            if chr(10) in c or len(c) > 24:
+                notes += 1
+        title = " ".join(tit)
+        if n_decl > len(units):
+            units = {"#%d" % k for k in range(1, n_decl + 1)}
+        if notes >= 3:
+            ng.append(f"頁{n} 説明の箱が {notes} 個（76・80。1つの箱にまとめ、改行で整理する。2回目の指摘）")
+        if ("壁" in title or "床" in title) and n_ft >= 10 and n_white:
+            ng.append(f"頁{n} 文字の箱が {n_ft} 個ある頁に白地の箱が {n_white} 個（77。注釈が多い頁は bg=False にして、拾い線に近づける）")
+        if "床面積" in title and len(units) >= 2 and len(fills) < len(units):
+            warn.append(f"頁{n} 住戸 {len(units)} 戸（{'・'.join(sorted(units)[:6])}）に塗りの色が {len(fills)} 色"
+                        "（79。住戸ごとに色分けし、隣に似た色を置かない。hiroi_lib.unit_colors）")
+    return list(dict.fromkeys(ng)), list(dict.fromkeys(warn))
+
+
+checkback_72_80 = checkback_72_76   # 77〜80 も見る（名前は前のまま使える）
 
 
 def require_titles(path_or_doc):

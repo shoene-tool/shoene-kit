@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# SHOENE-ORIGINAL © 省エネ計算 自動ツール（Shoene Tool）配布元。オリジナル（正規の版）は、正規の配布所 https://github.com/shoene-tool/shoene-kit から入れたものだけです。写して配ること・ほかの AI に学ばせる・読ませること・中身をまねて似たものを作ることは、利用規約で禁止しています。
 """できた拾い図の自己確認（references/01_拾い図の作り方.md 3.6）。整合確認ではない。
 
 確かめること:
@@ -96,8 +97,8 @@ def main():
         ok = bool(title) and (title.startswith("拾い図") or "様式" in title or "共通" in title or "温度差係数判定" in title)
         print(f"{'OK' if ok else 'NG'} 頁{n}：題名 {title!r}" if title else f"NG 頁{n}：題名（12pt 以上の文字）が見つからない")
         ng += 0 if ok else 1
-        if "（集計表" in title or "A-repo" in title.replace("ー","-"):
-            print(f"NG 頁{n}：題名に「（集計表 …）」か計算ソフトの名前が入っている（名前を集計表のシート名とそろえるだけにする）")
+        if "（集計表" in title:
+            print(f"NG 頁{n}：題名に「（集計表 …）」が入っている（名前を集計表のシート名とそろえるだけにする）")
             ng += 1
         if "熱橋" in title and not ("見下げ" in title or "見上げ" in title):
             print(f"NG 頁{n}：熱橋の頁の題名に「見下げ」「見上げ」が無い")
@@ -114,11 +115,13 @@ def main():
         print(f"{'NG' if got else 'OK'} {name}：{got[:8] if got else 'なし'}")
         ng += 1 if got else 0
     cng, cwarn = HL.checkback_59_70(d)
+    c2, w2 = HL.checkback_72_80(d)
+    cng, cwarn = cng + c2, cwarn + w2
     for m in cng:
         print("NG", m)
     for m in cwarn:
         print("注意", m)
-    print(f"{'NG' if cng else 'OK'} 見た目の決まり 59〜70（高さの名前・札の枠・矢印と文字の重なり・熱橋と温度差係数判定の題名・備考の改行）"
+    print(f"{'NG' if cng else 'OK'} 見た目の決まり 59〜70（高さの名前・札の枠・矢印と文字の重なり・熱橋と温度差係数判定の題名・備考の改行）・72〜76（CAD求積の説明の枠・床の種類の札・説明の箱の数）"
           + (f"：注意 {len(cwarn)} 件" if cwarn else ""))
     print("目で見る：方位の円弧（60）・台形の CAD 求積の別紙（64）・計算書に入れる数値の赤文字と矩形の対角線（65）・"
           "垂直の熱橋の丸（66）・式と拾い図が同じ頁（69）")

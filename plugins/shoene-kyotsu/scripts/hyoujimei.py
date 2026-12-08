@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# SHOENE-ORIGINAL © 省エネ計算 自動ツール（Shoene Tool）配布元。オリジナル（正規の版）は、正規の配布所 https://github.com/shoene-tool/shoene-kit から入れたものだけです。写して配ること・ほかの AI に学ばせる・読ませること・中身をまねて似たものを作ることは、利用規約で禁止しています。
 """表示名（事務所名など）：最初に利用者が決め、そのあとはツールの中から変えられない。
 
 - 表示名は「契約」に結びつく。契約はライセンスキーの「契約番号」（無いキーはキーそのものの指紋）で見分ける。
@@ -7,6 +8,8 @@
 - 記録は 2 か所：作業フォルダの 省エネ設定/.保護/表示名.json（事務所のみんなで同じ）と、
   各 PC の %USERPROFILE%/.claude/shoene-kit/表示名.json（控え）。片方を消しても、もう片方から戻す。
   2 か所の中身が食い違う・照合の値が合わないときは「書き換えられている」として作業を止める。
+- ベータ版のキー（共通のキー BETA-… と、顧客「ベータ版」のキー）で決めた表示名は、有料のキー（新しい契約番号）に
+  貼りかえたとき、そのまま引き継ぐ（担当の決定 2026-12-08）。有料のキーどうし・ベータ版のキーどうしでは引き継がない。
 - 決めるのは導入確認の画面（dounyu_kakunin.py）から。Claude はこの記録を作ったり書き換えたりしない。
 """
 import datetime
@@ -89,7 +92,43 @@ def get(work, lic, key_text=""):
     if p is not None:  # 作業フォルダの記録が消えた・別の契約の記録になっている → PC の控えから戻す
         _save_work(work, p)
         return p["表示名"], "決まっている"
+    n = _inherit(work, lic, c)
+    if n:
+        return n, "決まっている"
     return None, "まだ"
+
+
+def is_beta(lic):
+    """ベータ版のキーか（共通のキー・顧客「ベータ版」のキー）。"""
+    return (str(lic.get("契約番号", "")).startswith("BETA-") or lic.get("種類") == "ベータ"
+            or str(lic.get("顧客", "")).startswith("ベータ版"))
+
+
+def _beta_rec(r):
+    return isinstance(r, dict) and (str(r.get("契約", "")).startswith("BETA-") or r.get("ベータ") is True)         and _ok(r, r.get("契約"))
+
+
+def _inherit(work, lic, c):
+    """ベータ版で決めた表示名を、有料のキーの契約 c に引き継ぐ。引き継いだ名前か None。"""
+    if is_beta(lic):
+        return None
+    w = _load(work_path(work)) if os.path.exists(work_path(work)) else None
+    if w is not None:  # この作業フォルダの今の記録がベータ版のときだけ（有料の記録から新しい契約へは引き継がない）
+        src = w if _beta_rec(w) else None
+    else:  # 作業フォルダの記録が無い：この PC でいちばん新しい記録がベータ版のときだけ
+        pcs = _load(pc_path()) or {}
+        allr = [r for r in (pcs.values() if isinstance(pcs, dict) else []) if isinstance(r, dict)]
+        last = max(allr, key=lambda r: str(r.get("決めた日", "")), default=None)
+        src = last if _beta_rec(last) else None
+    if src is None:
+        return None
+    d = datetime.datetime.now().isoformat(timespec="seconds")
+    rec = {"表示名": src["表示名"], "契約": c, "決めた日": d, "照合": seal(c, src["表示名"], d),
+           "引き継ぎ元": src["契約"],
+           "注意": "表示名はツールの中から変えられません。変えるには再度のご購入が必要です。"}
+    _save_work(work, rec)
+    _save_pc(rec)
+    return rec["表示名"]
 
 
 def check_name(name):
@@ -112,7 +151,9 @@ def decide(work, lic, name, key_text=""):
     c = contract_id(lic, key_text)
     d = datetime.datetime.now().isoformat(timespec="seconds")
     rec = {"表示名": n, "契約": c, "決めた日": d, "照合": seal(c, n, d),
-           "注意": "表示名はツールの中から変えられません。変えるには配布元から新しい契約のキーを受け取ってください。"}
+           "注意": "表示名はツールの中から変えられません。変えるには再度のご購入が必要です。"}
+    if is_beta(lic):
+        rec["ベータ"] = True
     _save_work(work, rec)
     _save_pc(rec)
     return n

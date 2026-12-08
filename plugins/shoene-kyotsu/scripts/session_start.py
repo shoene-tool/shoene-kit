@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# SHOENE-ORIGINAL © 省エネ計算 自動ツール（Shoene Tool）配布元。オリジナル（正規の版）は、正規の配布所 https://github.com/shoene-tool/shoene-kit から入れたものだけです。写して配ること・ほかの AI に学ばせる・読ませること・中身をまねて似たものを作ることは、利用規約で禁止しています。
 """セッションの始めに自動で動く（hooks/hooks.json の SessionStart）。
 
 1. ライセンス（契約人数）を確かめる。
@@ -43,6 +44,7 @@ def license_part():
         else:
             kaizen_part()
             kaiwa_part()
+            hinshitsu_part()
 
 
 def kaiwa_part():
@@ -60,12 +62,26 @@ def kaiwa_part():
                 if os.path.exists(os.path.join(tanto, n, ".data", "会話.md"))]
         say("【役割ごとの会話】この PC では、まだ役割ごとの会話（省エネ作業役（〇〇用）・省エネ相談役（〇〇用））を作っていない。"
             "最初の返事で、選択肢のポップアップ（AskUserQuestion）で「担当ごとに、作業役と相談役の会話を作りますか？"
-            "（会話を開けば役割どうしのやり取りが見え、直接話しかけられます）」と聞く（ボタンは「作る」「今はしない」「今後聞かない」）。\n"
+            "（会話を開けば役割どうしのやり取りが見え、直接話しかけられます）」と聞く（ボタンは「作る」＝説明「ツールに担当ごとの専用 AI が付き、その会話を開いて言葉で直接頼めます（役割どうしのやり取りも見えます）。」／「今はしない」＝説明「次に起動したときにまた聞きます。」／「今後聞かない」＝説明「このパソコンでは聞きません（あとで「役割ごとの会話を作って」と頼めば作れます）。」）。\n"
             "「作る」なら shoene-setup スキルの「E. 役割ごとの会話を作る」の 0・2〜5 を行い（分けるかはもう聞かない）、最後に次の 1 行で記録する：\n"
             + kaiwa_kiroku.command_line(WORK, "作った") + "\n"
             "「今後聞かない」なら次の 1 行で記録する：\n" + kaiwa_kiroku.command_line(WORK, "聞かない") + "\n"
             "「今はしない」なら何も記録せず、そのまま作業してよい（次に起動したときにまた聞く）。"
             + (f"\n会話の控え（会話.md）がすでにある人：{'・'.join(have)}。この PC で作った会話なら（会話の一覧で題名が見つかれば）、聞かずに「作った」と記録するだけでよい。" if have else ""))
+    except Exception:
+        pass
+
+
+def katachi_part():
+    """同じ属性の役割（作業役どうし・相談役どうし）の「今」の MD の形が、ひな形と違えば知らせる（読むだけ・作業は止めない）。"""
+    if not is_work_folder():
+        return
+    try:
+        sys.path.insert(0, HERE)
+        import md_katachi
+        for rel, bad in md_katachi.check_work(WORK):
+            say(f"【MDの形】{rel} がひな形と違う（{'・'.join(bad)}）。その役割の会話で、中身は消さずにひな形の形へ直す"
+                "（ひな形は plugins の scripts/md_katachi.py の TEMPLATE。shoene-kihon の「人が見る MD の作り方」の「同じ属性は同じ形」）。")
     except Exception:
         pass
 
@@ -79,6 +95,57 @@ def kaizen_part():
         say("【品質向上の情報提供（任意）】この PC の方は、まだ答えていない。最初の返事で利用者に「ツールを良くするための情報提供のお願いがあります。"
             "協力は任意で、協力しなくてもツールはそのまま使えます」と伝え、次の 1 行を実行して画面を開き、ご本人にボタンで答えてもらう"
             "（Claude は代わりに答えない。今は答えたくないと言われたら、そのまま作業してよい）：" + kaizen.command_line(WORK))
+    except Exception:
+        pass
+
+
+def hinshitsu_part():
+    """週1回の自己点検の日を知らせ、月1回の改善メモの自動の送信を裏で始める（作業は止めない）。"""
+    try:
+        import jiko_tenken
+        import io
+        from contextlib import redirect_stdout
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            jiko_tenken.main([WORK, "--itsu"])
+        if buf.getvalue().strip():
+            say("【自己点検】" + buf.getvalue().strip())
+        # 更新のあと（版が変わった最初の起動）は、道具そのものの点検をする
+        import kaizen
+        ver = kaizen.plugin_version()
+        vp = os.path.join(os.path.expanduser("~"), ".claude", "shoene-kit", "道具の点検をした版.txt")
+        try:
+            done = open(vp, encoding="utf-8").read().strip()
+        except OSError:
+            done = ""
+        if ver and ver != done:
+            bad = jiko_tenken.dougu()
+            if bad:
+                say("【更新のあとの道具の点検 NG】" + "／".join(bad[:5]) + "。利用者に伝え、kousin_run.py --入れ直し で入れ直す")
+            else:
+                os.makedirs(os.path.dirname(vp), exist_ok=True)
+                open(vp, "w", encoding="utf-8").write(ver)
+    except Exception:
+        pass
+    try:
+        import kaizen
+        import naoshi
+        import datetime
+        if kaizen.status() != kaizen.YES:
+            return
+        if naoshi.due(WORK) and naoshi.pending(WORK):
+            # 月に1回、裏で自動で送る（同意した方だけ。作業は待たせない。送った中身は 送った控え に残る）
+            exe = sys.executable
+            w = os.path.join(os.path.dirname(exe), "pythonw.exe")
+            if os.name == "nt" and os.path.exists(w):
+                exe = w
+            flags = 0x00000008 | 0x00000200 if os.name == "nt" else 0
+            subprocess.Popen([exe, "-I", os.path.join(HERE, "naoshi.py"), "okuru", WORK],
+                             creationflags=flags, close_fds=True,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+            say("【改善メモ】月に1回の自動の送信を裏で始めた（同意した方だけ）。利用者には聞かれたときだけ伝える。"
+                "送った中身は 省エネ設定/改善メモ/送った控え/。「送らないようにして」と言われたら "
+                f'python -I "{os.path.join(HERE, "kaizen.py")}" --okuranai')
     except Exception:
         pass
 
@@ -238,6 +305,7 @@ def main():
         update_part()
     except Exception:
         pass
+    katachi_part()
 
 
 if __name__ == "__main__":

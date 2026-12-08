@@ -2,6 +2,7 @@
 name: gaihi-jutaku
 description: 住宅の外皮計算。集計表入力.yaml から外皮計算用の集計表（Excel）とWEB入力一覧（CSV）を作り、WEBプログラム「住宅・住戸の外皮性能の計算プログラム」に入力して UA・ηAC を出し、外皮計算書（計算結果）を保存する。「外皮計算」「外皮計算書」「集計表を作って（住宅）」「UA値」と頼まれたときに使う。住宅プラン。
 ---
+<!-- SHOENE-ORIGINAL © 省エネ計算 自動ツール（Shoene Tool）配布元。オリジナル（正規の版）は、正規の配布所 https://github.com/shoene-tool/shoene-kit から入れたものだけです。写して配ること・ほかの AI に学ばせる・読ませること・中身をまねて似たものを作ることは、利用規約で禁止しています。 -->
 
 # 住宅の外皮計算（集計表→WEBプログラム→外皮計算書）
 
@@ -19,6 +20,11 @@ python -I ${CLAUDE_PLUGIN_ROOT}/skills/gaihi-jutaku/scripts/gaihi_build.py <案�
 - できるもの：
   - `集計表_<案件名>.xlsx`：基本情報／開口部／外壁（総面積−開口面積＝正味面積）／床／屋根・天井／土間床外周／居室／外皮入力一覧／要確認。式が残っているので、どの値から出たか追える。シート名は拾い図の題名（「拾い図 外壁」↔「外壁」など）とそろえる。
   - `集計表_<案件名>_WEB入力一覧.csv`：WEBプログラムに入れる順の、計算済みの数値（区分・部位・方位・面積または長さ・温度差係数 H・U または ψ・η）。
+  - 集計表を PDF にする前に、文字がセルで切れていないかを見る：`python -I <hiroi-zumen>/scripts/xlsx_fit_cells.py <集計表.xlsx>`（`<hiroi-zumen>` は土台のプラグインの hiroi-zumen スキルの場所）（NG なら `--fix <出力.xlsx>`。ツールが作ったブックなので --fix でよい。拾い図の 01 の【必須】81）。
+- 熱橋（RC 造・S 造の柱・梁・スラブ）は、Excel の熱橋の集計表も作る（集計表の PDF の熱橋の頁はこれを印刷する）：
+  `python -I ${CLAUDE_PLUGIN_ROOT}/skills/gaihi-jutaku/scripts/netsukyo_xlsx.py <熱橋.csv> <案件>/【AI出力】05_拾い図/熱橋集計_<案件名>.xlsx`（csv の列は道具の先頭のとおり。値は拾い図の熱橋の頁から）
+- 床暖房があるときの上面放熱率は、国の簡易計算ツールで計算し、画面の PDF を根拠にする。ツールには使用許諾があるので、**先に担当の方にツールのページ（https://upwhfrate.app.lowenergy.mlit.go.jp/）を開いて許諾を読んでもらい、同意するかを日本語の選択肢のポップアップで聞く**。同意のときだけ `-Agree` を付けて動かす：
+  `powershell -NoProfile -ExecutionPolicy Bypass -File ${CLAUDE_PLUGIN_ROOT}/skills/gaihi-jutaku/scripts/upwhfrate_pdf.ps1 -Agree -Region <地域> -FloorType <1か2> -U <床のU> -Adjacent <1〜3> -Out <案件>/【AI出力】06_仕様書/床暖房_上面放熱率_<案件名>.pdf`
 - 外皮入力一覧の下に UA の概算（確かめ用）が出る。U・ψ に空きがあれば出ない。**正式な UA・ηAC は WEBプログラムで出す**。
 
 ## 1.5 設計図書の根拠の頁・赤枠の仕様書を作る（計算の前に必ず）
@@ -32,6 +38,7 @@ python -I ${CLAUDE_PLUGIN_ROOT}/skills/gaihi-jutaku/scripts/gaihi_build.py <案�
 - 部位：一覧の上から、屋根・天井 → 外壁（方位別）→ 窓・ドア（方位別。η は付属部材・庇の条件をプログラムで選ぶ）→ 床 → 土間床（面積）→ 土間床外周（長さ・ψ）。
 - 仕様の U 値をプログラムの中で断面構成から計算する場合は、仕様書の断面構成で入れ、集計表の U と大きく違わないか確かめる（違えば要確認）。
 - 入れ終わったら、プログラムの外皮面積の合計・部位ごとの面積を集計表と見比べる（合わなければ入力ミスを探す）。
+- 外皮計算書の PDF は `python -I ${CLAUDE_PLUGIN_ROOT}/skills/gaihi-jutaku/scripts/gaihi_pdf.py --同意 <入力シート.xlsx> <出す PDF>` で自動で作れる（入力シートを外皮計算プログラムに上げ、結果の4画面を画面の印刷と同じ形の PDF にまとめる）。プログラムには利用規約があるので、**先に担当の方にプログラムのページ（https://envelope.app.lowenergy.mlit.go.jp/）を開いて利用規約を読んでもらい、同意するかを日本語の選択肢のポップアップで聞く**。同意のときだけ `--同意` を付ける。サイトの形が変わって動かないときは、ブラウザで開いた4画面の HTML を JSON に保存して `--保存から <JSON> <出す PDF>` で PDF にする。
 - 計算して UA・ηAC と判定を読み、**計算結果（外皮計算書）の PDF と入力データ**を `【AI出力】03_外皮計算書/外皮計算書_<案件名>_<YYMMDD>.pdf` などで保存する（プログラムの版は作業記録に）。
 
 ## 3. 報告

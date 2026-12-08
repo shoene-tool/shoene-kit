@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# SHOENE-ORIGINAL © 省エネ計算 自動ツール（Shoene Tool）配布元。オリジナル（正規の版）は、正規の配布所 https://github.com/shoene-tool/shoene-kit から入れたものだけです。写して配ること・ほかの AI に学ばせる・読ませること・中身をまねて似たものを作ることは、利用規約で禁止しています。
 """省エネのプラグインを、1 回の実行で最新の版にする（または入れ直す）。
 
 使い方:
@@ -78,6 +79,24 @@ def run(exe, args):
 
 
 CLAUDE_MD_HEAD = "# 省エネ業務の作業フォルダ"
+# お客様の CLAUDE.md に足したツールの指示の区切り（claude_md.py と同じ。このファイルだけで動くよう、ここにも書く）
+MD_BEGIN = "<!-- 省エネ計算 自動ツール ここから（取り外すとこの間だけ消えます。この間は書き換えない） -->"
+MD_END = "<!-- 省エネ計算 自動ツール ここまで -->"
+
+
+def md_strip(md):
+    """CLAUDE.md の区切りの印の間（ツールの指示）だけを消す。消したら True。お客様の分はそのまま残す。"""
+    try:
+        cur = open(md, encoding="utf-8-sig").read()
+    except OSError:
+        return False
+    if MD_BEGIN not in cur or MD_END not in cur:
+        return False
+    a = cur.index(MD_BEGIN)
+    b = cur.index(MD_END, a) + len(MD_END)
+    new = (cur[:a].rstrip("\n") + "\n" + cur[b:].lstrip("\n")).strip("\n")
+    open(md, "w", encoding="utf-8", newline="\n").write(new + "\n" if new else "")
+    return True
 
 
 def removal_plan(work):
@@ -90,7 +109,7 @@ def removal_plan(work):
         go.append(os.path.join(work, "省エネ設定"))  # 設定・社員一覧・ライセンスキー・改善メモ
         md = os.path.join(work, "CLAUDE.md")
         try:
-            if open(md, encoding="utf-8").readline().strip() == CLAUDE_MD_HEAD:
+            if open(md, encoding="utf-8-sig").readline().strip() == CLAUDE_MD_HEAD:
                 go.append(md)
         except OSError:
             pass
@@ -128,12 +147,18 @@ def remove_all(argv):
         say("【取り外しの一覧】次をごみ箱へ移し（あとで戻せます）、省エネのプラグインと配布所の登録を外す：")
         for p in go:
             say("  消す：" + p)
+        md = os.path.join(work, "CLAUDE.md") if work else ""
+        if md and md not in go and os.path.exists(md) and MD_BEGIN in open(md, encoding="utf-8-sig").read():
+            say("  消す：" + md + " の中の、区切りの印で囲んだ省エネの部分だけ（お客様が書いた分は残す）")
         for p in keep:
             say("  残す：" + p + "（案件フォルダ＝成果物）")
         say("  残す：作業フォルダのほかのファイル（お客様の資料）・Python の部品（ほかのソフトでも使うため）")
         say("この一覧を利用者に見せ、選択肢のポップアップで「取り外す／やめる」と聞く。「取り外す」なら、同じ 1 行の最後に --実行 を付けて実行する。")
         return 0
     ng = []
+    md = os.path.join(work, "CLAUDE.md") if work else ""
+    if md and md not in go and md_strip(md):
+        say("OK CLAUDE.md の省エネの部分だけ消した（お客様が書いた分は残した）：" + md)
     for p in go:
         ok = to_recycle(p)
         say(("OK" if ok else "NG") + " ごみ箱へ：" + p)

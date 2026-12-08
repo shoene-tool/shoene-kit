@@ -20,6 +20,8 @@ konkyo.py check（計算の段の通行証）と計画書の中身集め（naiyo
        「注意（後の受領だが中身は古い日付）」と書く。
      - 前の受領の方が作図日が新しいときは ○（後に届いた方を最新とする）にして、備考に「注意」と書く。
      - 図番が取れない頁：元のファイル名（頭の日付を除く）が同じで、後の受領に中身の似た頁があり、中身が違えば ×。
+       ファイル名が違っても、表題欄の図名（矩計図01 など。「見積用図」のような用途の印は除く）の組が全部同じ頁が
+       後の受領にあり、中身が違えば ×（似かたが 30% 未満なら × にせず注意）。
        無くても後の受領があれば「注意（目で確かめる）」と書く。
      - 同じ図番でも文字の重なりが 30% 未満なら別の図（設備と意匠で同じ番号など）とみて、× にせず「注意」と書く。
      - 元のファイル名・フォルダ名に「修正前」「旧」「見積」「検討」「参考」があれば「注意」と書く。
@@ -52,7 +54,8 @@ SRC_FILE = os.path.join(".data", "参照", "元資料の場所.txt")
 STATE_NAME = "最新図の確認.json"
 SKIPDIRS = {"送信", "old", "OLD", "_旧"}
 OLDWORDS = ("修正前", "旧", "見積", "検討", "参考")
-SAME_DRAWING = 0.3   # 同じ図番の2つの頁の文字の重なりがこれより少なければ、別の図（同じ番号）とみる
+ZUMEI_RE = re.compile(r"[一-龥ぁ-んァ-ヶ]{1,12}図\s*[0-9\-]*")   # 表題欄の図名（矩計図01・平面図 など）
+SAME_DRAWING = 0.3  # 同じ図番の2つの頁の文字の重なりがこれより少なければ、別の図（同じ番号）とみる
 DOC_EXT = (".pdf", ".docx", ".xlsx")
 
 
@@ -408,6 +411,22 @@ class SourceIndex:
             rec["ztok"] = out
         return rec["ztok"]
 
+    def zumei(self, rec):
+        """表題欄の図名らしい文字の組（矩計図01・2階平面図 など）。「図名」「図番」の見出しと「見積用図」のような用途の印は除く。"""
+        if rec.get("zmei") is None:
+            out = set()
+            if rec["size"] is not None:
+                import pymupdf
+                doc = pymupdf.open(rec["path"])
+                pg = doc[rec["pno"]]
+                for w in title_region(pg, pg.get_text("words")):
+                    s = unicodedata.normalize("NFKC", w[4]).strip().replace(" ", "")
+                    if ZUMEI_RE.fullmatch(s) and s not in ("図名", "図番") and not s.endswith("用図"):
+                        out.add(s)
+                doc.close()
+            rec["zmei"] = out
+        return rec["zmei"]
+
     def find(self, page):
         """案件フォルダの写しなど、元資料の外の頁と同じ頁を元資料から探す。(頁のリスト, 見つけ方)"""
         t = flat(page.get_text())
@@ -564,6 +583,19 @@ def compare(idx, me, row):
             newer.append((best, "同じ名前のファイルが後の受領にあり、中身の似た頁（%.0f%%）が違う（図番が取れないので受領日で比べた）" % (bs * 100)))
         elif same_name and best is not None and bs < SAME_DRAWING:
             warn.append("後の受領に同じ名前のファイル %s があるが、似た頁が無い（目で確かめる）" % os.path.basename(best["path"]))
+        if not newer:
+            # ファイル名が変わっていても、表題欄の図名の組が全部同じ頁が後の受領にあれば比べる
+            # （「天井伏図」だけ同じ、のような別の図は除く）
+            zm = idx.zumei(me)
+            for c in (idx.pages if zm else []):
+                if c["day"] <= me["day"] or c["size"] is None or idx.zumei(c) != zm or not differs(me, c):
+                    continue
+                sm = similarity(me, c)
+                where = "%s %s p%d" % (c["day"], os.path.basename(c["path"]), c["pno"] + 1)
+                if sm is None or sm >= SAME_DRAWING:
+                    newer.append((c, "後の受領に表題欄の図名が同じ（%s）で中身の違う頁がある（図番が取れないので図名で比べた）" % "・".join(sorted(zm))))
+                else:
+                    warn.append("後の受領 %s に図名が同じ（%s）で中身のまったく違う頁がある（目で確かめる）" % (where, "・".join(sorted(zm))))
         if later and not newer:
             warn.append("図番が取れないので受領日で比べた。後の受領（%s）にこの図の新しい版が無いか、目で確かめる" % "・".join(sorted(later)))
     for word in OLDWORDS:

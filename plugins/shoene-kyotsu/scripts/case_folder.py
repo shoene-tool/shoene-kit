@@ -434,7 +434,7 @@ OLD_MAP = {"00_拾い図": "05_拾い図", "01_集計表": "05_拾い図", "03_�
 
 
 def calc_dest(fname):
-    if fname.startswith("外皮"):
+    if fname.startswith(("外皮", "仕様基準判定書")):
         return "03_外皮計算書"
     if fname.startswith(("一次エネ", "イチエネ")):
         return "04_イチエネ計算書"

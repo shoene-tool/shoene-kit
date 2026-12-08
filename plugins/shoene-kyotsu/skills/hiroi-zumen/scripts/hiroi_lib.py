@@ -299,8 +299,14 @@ class Pg:
         w = tw(s, DIM_SIZE) + 2 * DIM_PAD + 1
         h = DIM_SIZE * LH + 2 * DIM_PAD
         cands = ([tuple(off)] if off is not None else []) + [o for o in self.LEAD_OFFS if off is None or tuple(o) != tuple(off)]
+        # 近くの候補で何かを隠すときは、同じ向きで 1.6・2.2・3 倍の遠さと、全方向（20°おき）の 45〜150pt も試す
+        # （括弧の式で札が長くなり、混みあう頁で札どうしが重なった。check_hiroi_all 11c・43・61）。近くで隠さない所があれば今までどおり。
+        far = [(o[0] * m, o[1] * m) for m in (1.6, 2.2, 3.0) for o in self.LEAD_OFFS]
+        far += [(r_ * math.cos(math.radians(t_)), r_ * math.sin(math.radians(t_))) for r_ in (45, 65, 90, 120, 150) for t_ in range(0, 360, 20)]
         best = None
-        for k, o in enumerate(cands):
+        for k, o in enumerate(cands + far):
+            if k == len(cands) and best is not None and best[0] == 0:
+                break
             cx, cy = target[0] + o[0], target[1] + o[1]
             p0 = lead_end(cx, cy, w, h, ang, target)
             if self.lead_crosses(p0, target) or self.lead_over_box(p0, target):
@@ -498,7 +504,7 @@ class Pg:
         すぐには描かず、place_titles() で図面枠の内側の右上か右下の、図面の線・文字・ほかの注釈を隠さない所に置く
         （01 の【必須】21）。x, y は使わない（呼び方を前と同じにするため残してある）。
         frame：図面枠の Rect（頁の見た目の座標）。省略すると頁でいちばん大きい四角形の線を図面枠とみなす。"""
-        TITLE_TODO.append((self, s, size + 4, frame, sub))   # sub：題名の下の1行（例「面積は全てCAD求積とする。」）
+        TITLE_TODO.append((self, s, size + 4, frame, sub))   # sub：題名の下の1行（例「面積 CAD求積」）
 
 
 TITLE_TODO = []
@@ -579,7 +585,7 @@ def legend(pg, x, y, items):
         else:
             pg.poly([(x, yy + 1), (x + 30, yy + 1), (x + 30, yy + 13), (x, yy + 13)], color, AREA_W, closed=True,
                     fill=fill, opacity=op, subject="凡例")
-        pg.text(x + 34, yy, label, color, 8, border=False, keep_color=True)   # 凡例の文字：ふち無し
+        pg.text(x + 34, yy, label, color, 8, border=False, bg=False, keep_color=True)   # 凡例の文字：ふち無し・地無し（01 の 3.3b の表）
 
 
 # 範囲（床・屋根）の描き方：塗り＋同じ色の線（平面図に平行なものは範囲で示す）
@@ -1289,7 +1295,7 @@ def unit_colors(units, neighbors=None):
 
 def checkback_72_76(path_or_doc):
     """見た目の決まり（01 の【必須】72〜76）のうち道具で見られるものを見る。返り値 (ng, warn)：[文字列]。
-    NG：「面積は全てCAD求積とする。」などの CAD求積の説明の箱に枠がある（72）／
+    NG：「面積 CAD求積」などの CAD求積の説明の箱に枠がある（72）／
         床の頁の図の中に「外気床」「床」など床の種類の札（74：凡例の色分けで示すので、図には寸法と求積番号だけ。凡例の文字＝地無しは除く）
         1頁に説明の箱（2行以上か 25 字以上。式の箱・凡例・備考・題名は除く）が3つ以上（76・80：1つの箱にまとめて改行で整理。2回目の指摘なので NG）／
         壁・床の頁で文字の箱が10個以上あるのに、白地の箱がある（77：注釈が多い頁は bg=False にして拾い線に近づける）
@@ -1323,7 +1329,7 @@ def checkback_72_76(path_or_doc):
                 n_decl = max(n_decl, int(mN.group(1)))   # 札の名前と重ねて数えない
             first = c.split(chr(10))[0].strip()
             bw = (a.border or {}).get("width") or 0
-            if "CAD求積" in c and ("とする" in c or "全て" in c) and bw > 0:
+            if "CAD求積" in c and ("とする" in c or "全て" in c or re.match(r"\s*面積\s*CAD求積\s*$", c)) and bw > 0:
                 ng.append(f"頁{n} CAD求積の説明の箱「{first[:16]}」に枠がある（72。ふち 0 にする）")
             legend = not (a.colors or {}).get("stroke")   # 凡例の文字はふち無し・地無し（3.3b）。図の中の札は白地
             cad_area = re.search(r"[0-9]+\.[0-9]{2,3}\s*㎡", c) and not re.search(r"[×＝＋=+*]", c)   # CAD求積の範囲の面積の札「土間床 58.70㎡」（83）は床の種類の札と見ない

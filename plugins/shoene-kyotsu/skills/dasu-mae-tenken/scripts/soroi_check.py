@@ -12,6 +12,7 @@ r"""出す前のそろいの点検（読むだけ）：書類どうしの値・�
    既定の一覧に、作業フォルダの 省エネ設定/提出物の一覧.txt（1行に「段|名前の手がかり|必須か任意か」）を足せる。
    審査機関ごとに要る書類が違うときは、その機関の一覧をここに書く
 3. ファイル名（使えない文字・長すぎるパス・「コピー」「(1)」・同じ書類の版が2つ以上直下にある）
+4. 取得記録の形（注意だけ）：.data/参照/取得記録.md が無い・表が8列でない・冒頭の「最後に受け取った資料」が無い・取った日時がそれより前
 """
 import argparse
 import os
@@ -47,6 +48,46 @@ def guess_kind(case):
     if os.path.isdir(L.stage_dir(case, "03_外皮計算書")) and (os.path.isdir(L.stage_dir(case, "03_モデル建物法計算書")) or os.path.isdir(L.stage_dir(case, "03_標準入力法計算書"))):
         return "複合"
     return "住宅" if os.path.isdir(L.stage_dir(case, "03_外皮計算書")) else "非住宅"
+
+
+def shutoku_notes(case):
+    """4. .data/参照/取得記録.md の形（型は hiroi-zumen/references/取得記録の型.md）。注意だけ返す。"""
+    import datetime
+    p = os.path.join(case, ".data", "参照", "取得記録.md")
+    if not os.path.isfile(p):
+        return ["取得記録：.data/参照/取得記録.md が無い（hiroi-zumen/references/取得記録の型.md から作る）"]
+    t = open(p, encoding="utf-8", errors="replace").read()
+    out, last = [], None
+    m = re.search(r"^最後に受け取った資料:\s*(\d{6})", t, re.M)
+    if not m:
+        out.append("取得記録：冒頭に「最後に受け取った資料: YYMMDD」が無い")
+    else:
+        try:
+            last = datetime.datetime.strptime(m.group(1), "%y%m%d").date()
+        except ValueError:
+            out.append(f"取得記録：「最後に受け取った資料」の日付が読めない（{m.group(1)}）")
+    lines = t.splitlines()
+    head = next((i for i, ln in enumerate(lines) if ln.startswith("| ファイル")), None)
+    if head is None:
+        out.append("取得記録：1章の表（見出し「| ファイル …」）が無い")
+        return out
+    cols = [c.strip() for c in lines[head].strip().strip("|").split("|")]
+    if len(cols) != 8 or "最新か" not in cols[-1]:
+        out.append(f"取得記録：表が {len(cols)} 列（型は8列・8列目「最新か」）")
+    ti = next((k for k, c in enumerate(cols) if c.startswith("取った日時")), None)
+    if last is not None and ti is not None:
+        early = []
+        for ln in lines[head + 2:]:
+            if not ln.startswith("|"):
+                break
+            cs = [c.strip() for c in ln.strip().strip("|").split("|")]
+            d = re.match(r"(\d{4}-\d{2}-\d{2})", cs[ti]) if ti < len(cs) else None
+            if d and datetime.date.fromisoformat(d.group(1)) < last:
+                early.append(cs[0][:30])
+        if early:
+            out.append(f"取得記録：取った日時が最後に受け取った資料（{m.group(1)}）より前の行がある（{', '.join(early[:3])}）。"
+                       "そのあとに届いた図書が下絵に入っているか確かめる")
+    return out
 
 
 def main(argv=None):
@@ -115,6 +156,8 @@ def main(argv=None):
         for (b, _), ns in bases.items():
             if len(ns) > 1:
                 warn.append(f"ファイル名：{st} の直下に同じ書類の版が {len(ns)} つ（{', '.join(ns[:3])}）。前の版は old/ へ")
+    # 4. 取得記録の形（注意だけ）
+    warn += shutoku_notes(case)
     for x in ng:
         print("NG " + x)
     for x in warn:

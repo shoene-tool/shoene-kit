@@ -50,10 +50,10 @@ def main():
     ws = wb.active
     ws.title = a.sheet
     ws["A1"] = "集計表 熱橋（拾い図の熱橋の頁から。長さ＝本数×1本の長さ、本数が空ならそのまま）"
-    ws["A1"].font = Font(bold=True)
+    ws["A1"].font = Font(name="游ゴシック", bold=False)
     hdr = ["種類", "階", "住戸", "方位", "温度差係数 C", "大きさ", "本数", "1本の長さ (m)", "長さ (m)", "出どころ"]
     for j, h in enumerate(hdr, 1):
-        ws.cell(3, j, h).font = Font(bold=True)
+        ws.cell(3, j, h).font = Font(name="游ゴシック", bold=False)
     r0 = 4
     for k, r in enumerate(rows):
         n = r0 + k
@@ -70,7 +70,7 @@ def main():
         if t not in keys:
             keys.append(t)
     for j, h in enumerate(["住戸", "方位", "種類", "C", "計 (m)（計算に入れる値）"], 12):
-        ws.cell(3, j, h).font = Font(bold=True)
+        ws.cell(3, j, h).font = Font(name="游ゴシック", bold=False)
     for k, (u, d, t, c) in enumerate(keys):
         n = 4 + k
         ws.cell(n, 12, u); ws.cell(n, 13, d); ws.cell(n, 14, t)
@@ -84,6 +84,11 @@ def main():
     ws.page_setup.orientation = "landscape"
     ws.page_setup.fitToWidth = 1
     ws.sheet_properties.pageSetUpPr.fitToPage = True
+    for _ws in wb.worksheets:   # 色は白黒だけ・字は游ゴシック（太字なし）
+        for _row in _ws.iter_rows():
+            for _c in _row:
+                if _c.value is not None:
+                    _c.font = Font(name="游ゴシック", size=_c.font.size or 11, bold=False)
     wb.save(a.out)
     print("作った：%s（行 %d・計 %d）。xlsx_fit_cells.py で文字が切れていないか見る。" % (a.out, len(rows), len(keys)))
 

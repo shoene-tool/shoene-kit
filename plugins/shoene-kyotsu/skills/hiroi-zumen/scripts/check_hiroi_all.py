@@ -6,8 +6,8 @@
   python -I check_hiroi_all.py <拾い図.pdf> --base <元図面_グレースケール.pdf> [--base <2つ目>] \
       [--type 戸建|共同住宅|非住宅|複合|仕様基準併用] [--final] [--no-shukei] [--prev <前の版の拾い図.pdf>] [--allow-pages 12,13] [--png <画像のフォルダ>]
   --base   ：下絵にしたグレースケール版（複数可）。注釈を除いた絵がどれかの頁と同じかを見る。
-  --type   ：要る頁の種類を見る（下の REQUIRED）。仕様基準併用＝外皮は仕様基準・一次エネは計算。外皮の拾い図は作らないので、
-             居室と床面積・開放部分の頁だけを要る頁にする。
+  --type   ：要る頁の種類を見る（下の REQUIRED）。仕様基準併用＝外皮は仕様基準・一次エネは計算。外皮の面積は拾わないので高さの頁は要らない。
+             部位の種類（断熱の仕様）・居室・床面積と開放部分の頁は要る。
   --final  ：最後の形（住宅は末尾に集計表、共同住宅はその後ろに温度差係数判定）も見る。
   --no-shukei：集計表を作らない道（拾う値から計算の入力表を直接作る）。--final でも「集計表が末尾に無い」を見ない。
   --prev   ：前の版。頁の数・大きさが大きく変わっていないか（白紙の頁・フォントの膨らみ）。
@@ -22,7 +22,7 @@
   5. 注釈を除いた絵が元図面と同じか　6. 大きさ・前の版との比べ
   7. 壁の頁の開口部の寸法（NG。【必須】48・68）　8. 名前・式の（ ）書きの候補（注意。【必須】49・39）
   9. 備考の項目が文で終わっている（注意。【必須】54）　10. テラス・バルコニーなどの頁に備考の「上下」が無い（NG。【必須】55）
-  11. 面積の式の箱の改行の形：名前／1項ずつ改行・行末に＋／＝合計（NG。【必須】44）
+  11. 面積の式の箱の形：44 の改行の形（名前／1項ずつ改行・行末に＋／＝合計）か 96 の1行の形（凡例名 計算式＝答え）（NG。【必須】44・96）
   11b. 式の項の寸法が同じ頁の図の中に無い（注意）　11c. 文字の箱の折り返し（注意）・札が元図面の文字を隠す（NG。斜めの札は文字の帯で照らす）
   12. 参照数値の赤枠が元図面の数字の上に無い（NG。hiroi_lib.word_boxes の枠で比べる）
   13〜19. 見た目の決まり（hiroi_lib.checkback_59_70。【必須】59〜70）と、熱橋の長さの二重計上（02 の 2.9）
@@ -42,6 +42,15 @@
          （1室の住戸でも分ける）・47 別紙の題名か題名の下に縮尺。
   48・49. 真北の線と高さの矢印（94）：48 方位確認の頁に真北の線（凡例にも）・49 高さの両矢印は赤。
   50. 凡例の線の色（95）：凡例の見本の線（線が無ければ塗り）が黒・灰色・白とそれに近い色（RGB の最大−最小が 0.2 未満）→ NG。
+  51〜53. 位置は図面で・式は箱で（96）：51 注釈に計算ソフトの名前（NG）・52 赤が「＝」の直後の答えでない／式の行に凡例名が無い（注意）・
+         53 文字の箱に位置の言葉（通り芯・X1・BX1）や長い文（注意）・枠の1行が 30 字超（注意）・40 字超（NG）。
+  54〜56. 98・71：54 凡例を方位で分けた頁の図の中の札に方位の字（NG。このとき 45 は見ない）・
+         55 ふちのある文字の箱の背景が白でない（NG）・56 題名に「開口」「建具」「窓」「ドア」「サッシ」がある頁（開口部の頁を作らない。NG）。
+  57〜59. 98：57 --type が無いときも、3頁以上で高さ（高さ・階高・天井高）の頁が無い（NG。--type があれば 4 で見る。仕様基準併用は高さの頁が要らない）・
+         58 表紙が無い（--final は NG、ほかは注意）・59 凡例に住戸名が3つ以上（住戸と同じ順・平行かを目で見る。注意。97）。
+  56 は題名のほか、注釈の「開口部の記号＋幅×高さ」（AW-2 1,165×1,100 など）も NG。
+  60. 屋根・勾配の頁の式の寸法（勾配の式の水平距離など）が図の中に無い（注意。96）。最後に NG と注意の件数をまとめて出す。
+  49 は、題名に「天井高」があり平面図の「CH=2500」を拾う頁なら、両矢印が無くても止めない（94 ③）。
 """
 import site as _site  # noqa: E402
 import sys as _sys  # noqa: E402
@@ -98,7 +107,8 @@ REQUIRED = {
     "非住宅": [("方位", ("方位",)), ("階高", ("階高",)), ("天井高", ("天井高",)), ("面積", ("面積",)), ("外壁", ("外壁", "外皮"))],
 }
 REQUIRED["複合"] = REQUIRED["共同住宅"] + [k for k in REQUIRED["非住宅"] if k[0] in ("階高", "天井高")]
-REQUIRED["仕様基準併用"] = [k for k in COMMON if k[0] in ("居室", "床面積・開放部分")]
+# 仕様基準：外皮の面積を計算しないので高さ（階高・天井高）の頁は要らない。部位の種類（断熱の仕様）の頁は要る
+REQUIRED["仕様基準併用"] = [k for k in COMMON if k[0] in ("居室", "床面積・開放部分")] + [("部位の種類", ("部位", "断熱", "外壁の種類"))]
 MAX_MB = 15
 
 GENERIC_SUBJ = {"テキストボックス", "ポリライン", "ポリゴン", "四角形", "矩形", "矢印", "凡例", "引出線", "図面枠", "枠",
@@ -205,9 +215,14 @@ def terrace_updown(doc):
 PROD = re.compile(r"(?<![A-Za-z0-9.,])\d[\d.,]*\)?\s*×\s*\(?\d")   # 数字×数字（AW1×2・F×4 は数えない）
 
 
+ONE_LINE = re.compile(r"^[^\d(（＋+＝=\s・][^\s]*(?:\s[^\d(（\s][^\s]*)?\s+[\d(（].*[＝=]\s*[\d.,]+\s*㎡?$")
+
+
 def formula_lines(doc):
-    """11：面積の式の箱の改行の形（【必須】44）＝1行目に名前、式は1項ずつ改行（行末に＋）、最後の行に ＝合計。
-    ㎡ のある箱で、1行に掛け算が2つ以上ある・掛け算と「＝…㎡」が同じ行にある → NG。備考（・で始まる行）は見ない。"""
+    """11：面積の式の箱の形（【必須】44・96）。どちらかの形ならよい（図面の余白・置く位置で選ぶ）：
+    44 の改行の形＝1行目に名前、式は1項ずつ改行（行末に＋）、最後の行に ＝合計。
+    96 の1行の形＝「凡例名 計算式＝答え」（行の頭が名前で、空白のあとに式、最後が ＝答え）。
+    ㎡ のある箱で、どちらの形でもない行（名前の無い1行に掛け算が2つ以上・掛け算と「＝…㎡」が同じ行）→ NG。備考（・で始まる行）は見ない。"""
     hits = []
     for i, page in enumerate(doc):
         for a in page.annots():
@@ -222,6 +237,8 @@ def formula_lines(doc):
                     break                  # 備考から下は説明（式でない）
                 if not s or s.startswith("・") or s.startswith("（"):
                     continue
+                if ONE_LINE.match(s):
+                    continue               # 96 の1行の形「凡例名 計算式＝答え」
                 n = len(PROD.findall(s))
                 if n >= 2 or (n == 1 and "＝" in s and "㎡" in s.split("＝")[-1]):
                     hits.append("p%d「%s」" % (i + 1, s[:36]))
@@ -483,7 +500,7 @@ def page_layout_checks(doc, warn=None):
     for i, page in enumerate(doc):
         title = _title_of(doc, page)
         # 外壁の頁だけ（界壁・共用部の壁の頁は日射を見ないので方位は要らない。壁別紙・展開図・立面の寸法は平面の頁の札で方位が決まる）
-        if "外壁" in title and not re.search(r"開口|熱橋|別紙|展開図|立面", title):
+        if "外壁" in title and not re.search(r"開口|熱橋|別紙|展開図|立面", title) and not legend_houi(page):
             miss = []
             lens, lens_dir = [], 0
             for a in page.annots():
@@ -514,7 +531,7 @@ def page_layout_checks(doc, warn=None):
 def north_height_checks(doc, warn=None):
     """48・49（01 の【必須】94）。
     48 方位確認の頁（題名に「方位」）に「真北」の字が無い → NG。凡例があるのに「真北」の字が1つだけ（凡例に真北の線の見本が無いかも）→ 注意
-    49 高さの頁（題名に「高さ」「階高」「天井高」）の両矢印（両端が矢じりの線）が赤でない → NG"""
+    49 高さの頁（題名に「高さ」「階高」「天井高」）の両矢印（両端が矢じりの線）が赤でない・1本も無い → NG"""
     out = []
     for i, page in enumerate(doc):
         title = _title_of(doc, page)
@@ -527,15 +544,20 @@ def north_height_checks(doc, warn=None):
                 warn.append("p%d 48 凡例に真北の線の見本が無いかもしれない（「真北」の字が1つだけ。凡例にも真北を示す線を描く。【必須】94）" % (i + 1))
         if re.search(r"高さ|階高|天井高", title) and "外壁" not in title:
             bad = 0
+            n_arrow = 0
             for a in page.annots():
                 if a.type[1] != "Line":
                     continue
                 le = a.line_ends or (0, 0)
                 if not (le[0] and le[1]):
                     continue                     # 両端が矢じりの線（高さの両矢印）だけ
+                n_arrow += 1
                 col = list((a.colors or {}).get("stroke") or [])
                 if not (len(col) >= 3 and col[0] > 0.8 and col[1] < 0.3 and col[2] < 0.3):
                     bad += 1
+            ch_page = "天井高" in title and re.search(r"C\.?H\s*[=＝]?\s*[0-9]{3,4}", page.get_text() + " ".join((a.info.get("content") or "") for a in page.annots()))
+            if n_arrow == 0 and not ch_page:     # 平面図・平面詳細図の「CH=2500」を赤枠で拾う天井高の頁は、両矢印が無くてよい（94 ③）
+                out.append("p%d 49 高さの頁に高さを拾った両矢印が1本も無い（高さの拾いが無い。断面図・矩計図に両矢印と値を描く。図面に高さが無ければ不足資料にする。【必須】94）" % (i + 1))
             if bad:
                 out.append("p%d 49 高さの矢印が赤でない（%d 本。高さを拾った両矢印は赤にする。【必須】94）" % (i + 1, bad))
     return out
@@ -592,6 +614,155 @@ def legend_color_checks(doc):
         if bad:
             out.append("p%d 50 凡例の線が色の無い色（黒・灰色・白とそれに近い色）%s（赤・青・緑・橙・紫など色のある色にする。図の中の同じ線も同じ色に。【必須】95）" % (i + 1, "・".join(sorted(set(bad)))))
     return out
+
+
+_SOFT = ("A", "re" + "po", "レ" + "ポ", "エー")   # 計算ソフトの名前（配るファイルに名前そのものを書かないよう、分けて組む）
+BANNED_SOFT = re.compile(r"[AＡ][-‐－ー]?(?:%s|ｒｅｐｏ)|[AＡ]%s|%s%s" % (_SOFT[1], _SOFT[2], _SOFT[3], _SOFT[2]), re.I)
+POS_WORDS = re.compile(r"通り芯|通芯|[XYＸＹ]\s?[0-9０-９]{1,2}(?![0-9０-９])|B[XY][0-9]{1,2}")
+RED_SPAN = re.compile(r'<span style="color:#FF0000">(.*?)</span>', re.S)
+
+
+def rule96_checks(doc):
+    """51〜53（01 の【必須】96）。
+    51 注釈（文字・題名）に計算ソフトの名前（禁止語.txt の計算ソフトの名前と同じ）→ NG。
+    52 赤の文字が「＝」の直後の答えでない・式の行に凡例名が無い（数字や括弧で始まる）→ 注意。
+    53 文字の箱に位置（通り芯・X1・BX1 など）・長い文（1行 60 字以上で「。」がある）→ 注意。
+    53 枠の1行の字数：25 字が目安。30 字を超えたら注意、40 字を超えたら NG。"""
+    ng, warn = [], []
+    for i, page in enumerate(doc):
+        pn = i + 1                    # 表紙込みの番号には、最後に _pg が直す
+        m0 = BANNED_SOFT.search(page.get_text())   # 頁の文字（注釈の文字も含むことがあるので、注釈で見つからないときだけ出す）
+        n_before = len(ng)
+        for a in page.annots():
+            txt = (a.info.get("content") or "").replace("\r", "\n")
+            subj = a.info.get("subject") or ""
+            if BANNED_SOFT.search(txt) or BANNED_SOFT.search(a.info.get("title") or ""):
+                ng.append("p%d 51 注釈に計算ソフトの名前「%s」（図にも枠にも書かない。【必須】96）" % (pn, BANNED_SOFT.search(txt + (a.info.get("title") or "")).group(0)))
+            if a.type[1] != "FreeText" or not txt.strip():
+                continue
+            try:
+                rc = doc.xref_get_key(a.xref, "RC")[1] or ""
+            except Exception:
+                rc = ""
+            for para in re.findall(r"<p>(.*?)</p>", rc, re.S):
+                for m in RED_SPAN.finditer(para):
+                    before = re.sub(r"<[^>]+>", "", para[:m.start()]).rstrip()
+                    after = re.sub(r"<[^>]+>", "", para[m.end():]).strip()
+                    if not before.endswith(("＝", "=")) or re.search(r"[0-9０-９]", after):
+                        warn.append("p%d 52 赤の文字「%s」が「＝」の直後の答えでない（赤は計算書に入れる答えだけ。【必須】96）" % (pn, re.sub(r"<[^>]+>", "", m.group(1))[:20]))
+            if "題名" in subj:
+                continue
+            for line in txt.split("\n"):
+                t = line.strip()
+                t2 = re.sub(r"[（(]H[=＝][^)）]*[)）]", "", t)   # 「9100(H=2900)」の高さ書きは式ではない
+                if ("＝" in t2 or "=" in t2) and not t2.startswith(("＝", "=", "+", "＋")) and re.match(r"[0-9０-９(（]", t2):
+                    warn.append("p%d 52 式の行に凡例名が無い「%s」（「凡例名 計算式＝答え」の形。【必須】96）" % (pn, t[:24]))
+                if len(t) >= 60 and "。" in t:
+                    warn.append("p%d 53 文字の箱に長い文「%s…」（経緯は書かない。位置は図面で示す。【必須】96）" % (pn, t[:20]))
+                if len(t) > 40:
+                    ng.append("p%d 53 枠の1行が %d 字「%s…」（1行は 25 字が目安・40 字を超えない。改行する。【必須】96）" % (pn, len(t), t[:20]))
+                elif len(t) > 30:
+                    warn.append("p%d 53 枠の1行が %d 字「%s…」（1行は 25 字が目安。改行する。【必須】96）" % (pn, len(t), t[:20]))
+            m = POS_WORDS.search(txt)
+            if m and "通り芯" not in subj:
+                warn.append("p%d 53 文字の箱に位置の言葉「%s」（位置は図面で示し、枠に書かない。【必須】96）" % (pn, m.group(0)))
+        if m0 and len(ng) == n_before:
+            ng.append("p%d 51 頁の文字に計算ソフトの名前「%s」（図にも枠にも書かない。【必須】96）" % (pn, m0.group(0)))
+    return ng, warn
+
+
+OPENING_SIZE = re.compile(r"(?<![A-Za-z])(?:AW|AD|SD|WD|SW|FIX|W|D)[-‐－]?[0-9]+[A-Za-z]?\s*[:：]?\s*(?:[0-9]{1,2},[0-9]{3}|[0-9]{3,4})(?![0-9.,])\s*[×xX＊*]\s*(?:[0-9]{1,2},[0-9]{3}|[0-9]{3,4})(?![0-9.])")   # 「AW-2 1,165×1,100」（56・71）
+
+
+def slope_dims_check(doc):
+    """60（01 の【必須】96）：屋根・勾配の頁の式の寸法（勾配の式の水平距離など）が、図の中に書いてあるか（注意）。
+    式の最後の「×1.0xx〜1.4xx＝」は勾配の係数として見ない。"""
+    out = []
+    num = re.compile(r"(?<![\d.])(\d+\.\d{3})(?![\d])")
+    for i, page in enumerate(doc):
+        title = _title_of(doc, page)
+        if not re.search(r"屋根|勾配", title):
+            continue
+        fts = [(a.info.get("content") or "").replace(chr(13), chr(10)) for a in page.annots() if a.type[1] == "FreeText"]
+        labels = " ".join(c for c in fts if "＝" not in c and "=" not in c)
+        words = {w[4].replace(",", "") for w in page.get_text("words")}
+        miss = []
+        for c in fts:
+            for ln in c.split(chr(10)):
+                if "＝" not in ln and "=" not in ln:
+                    continue
+                left = re.split(r"[＝=]", ln)[0]
+                left = re.sub(r"×\s*1\.[0-4][0-9]{2}\s*$", "", left.strip())
+                for v in num.findall(left):
+                    if v in labels or str(int(round(float(v) * 1000))) in words:
+                        continue
+                    miss.append(v)
+        if miss:
+            out.append("p%d 60 屋根・勾配の式の寸法が図の中に無い（%s。勾配の式に使った水平の長さも図に寸法で書く。【必須】96）" % (i + 1, "・".join(dict.fromkeys(miss))[:60]))
+    return out
+
+
+def legend_houi(page):
+    """凡例を方位で分けた頁か：凡例の字に、違う方位（北・南東 など。真北は除く）が2つ以上ある。"""
+    words = set()
+    for a in page.annots():
+        c = a.info.get("content") or ""
+        if a.type[1] == "FreeText" and c.strip().startswith("凡例"):
+            words |= set(HOUI8.findall(c.replace("真北", "")))
+    for items in _legend_groups(page):
+        for a in items:
+            if a.type[1] == "FreeText":
+                words |= set(HOUI8.findall((a.info.get("content") or "").replace("真北", "")))
+    return len(words) >= 2
+
+
+def _is_white(col):
+    return bool(col) and len(col) >= 3 and min(col[:3]) >= 0.98
+
+
+def rule98_checks(doc):
+    """54〜56（01 の【必須】98・71）。
+    54 凡例を方位で分けた頁で、図の中の札（凡例・題名・式の箱でない1行の字）に方位の字 → NG
+    55 ふち（枠）のある文字の箱の背景が白でない → NG（枠付きの算定式の箱は 28 で見る）
+    56 題名に「開口」「建具」「窓」「ドア」「サッシ」がある頁（開口部の頁はどの計算方法でも作らない）→ NG"""
+    ng = []
+    for i, page in enumerate(doc):
+        pn = i + 1
+        title = _title_of(doc, page)
+        if re.search(r"開口|建具|窓|ドア|サッシ", title):
+            ng.append("p%d 56 開口部の頁がある「%s」（どの計算方法の拾い図にも建具表の寸法と開口部の面積の求積を載せない。【必須】71）" % (pn, title[:20]))
+        an = list(page.annots())
+        osz = [m_.group(0) for a in an if a.type[1] == "FreeText" for m_ in [OPENING_SIZE.search(a.info.get("content") or "")] if m_]
+        if osz:
+            ng.append("p%d 56 開口部の記号と寸法の札がある「%s」%s（拾い図に建具表の寸法を載せない。【必須】71）" % (pn, osz[0][:20], " ほか" if len(osz) > 1 else ""))
+        if "方位" not in title and legend_houi(page):
+            in_leg = {a.xref for g in _legend_groups(page) for a in g}
+            hit = []
+            for a in an:
+                if a.type[1] != "FreeText" or a.xref in in_leg or hl._ft_size(doc, a) >= 14:
+                    continue
+                c = (a.info.get("content") or "").replace(chr(13), chr(10)).strip()
+                if not c or chr(10) in c or "＝" in c or c.startswith(("凡例", "備考", "算定式")):
+                    continue
+                c2 = re.sub(r"(北東|北西|南東|南西|北|南|東|西)(?=棟|側|館)", "", c.replace("真北", ""))
+                if HOUI8.search(c2):
+                    hit.append(c[:14])
+            if hit:
+                ng.append("p%d 54 凡例を方位で分けたのに、図の中の札に方位の字がある（方位は凡例の色で示す。【必須】98）：%s%s" % (pn, "、".join(hit[:5]), " ほか" if len(hit) > 5 else ""))
+        bad = []
+        for a in an:
+            if a.type[1] != "FreeText":
+                continue
+            if ((a.border or {}).get("width") or 0) <= 0:
+                continue
+            c = (a.info.get("content") or "").replace(chr(13), chr(10)).strip()
+            if chr(10) in c and "＝" in c and ("㎡" in c or "m" in c):
+                continue                     # 枠付きの算定式の箱は 28
+            if not _is_white((a.colors or {}).get("stroke")):
+                bad.append(c.split(chr(10))[0][:14] or "（空）")
+        if bad:
+            ng.append("p%d 55 ふちのある文字の箱の背景が白でない（白地にする。【必須】98・12）：%s%s" % (pn, "、".join(bad[:5]), " ほか" if len(bad) > 5 else ""))
+    return ng
 
 
 def _same_family(c1, c2, tol=0.35):
@@ -1215,6 +1386,19 @@ def main():
 
     # 4. 頁の種類（3.6：居室・開放部分の頁は戸建てでも必ず。非住宅は階高・天井高の頁）
     tl = titles(doc)
+    # 57〜59（【必須】98・97）
+    if not a.type and doc.page_count >= 3 and not any(re.search(r"高さ|階高|天井高", t or "") for t in tl):
+        ng.append("57 高さの拾いの頁が無い（題名に 高さ・階高・天井高 のどれか。どの計算方法でも要る。【必須】98）")
+    if COVER == 0:
+        (ng if a.final else warn).append("58 表紙が無い（1枚目に拾い図の表紙を付ける。【必須】98）")
+    for pi_, pg_ in enumerate(doc):
+        units = set()
+        for an_ in pg_.annots():
+            c_ = an_.info.get("content") or ""
+            if an_.type[1] == "FreeText" and c_.strip().startswith("凡例"):
+                units |= set(re.findall(r"(?<![0-9])[1-9]0[1-9](?![0-9])", c_))
+        if len(units) >= 3:
+            warn.append("p%d 59 凡例に住戸が %d 戸：凡例の住戸がその階の住戸だけで、図の住戸と同じ順・平行かを目で見る（【必須】97）" % (pi_ + 1, len(units)))
     if a.type:
         joined = " | ".join(tl)
         for name, words in REQUIRED[a.type]:
@@ -1237,47 +1421,47 @@ def main():
     # 7・8. 壁の頁の開口部の寸法（【必須】48・68）・名前と式の（ ）書き（49・39）
     oh, ph = paren_and_opening(doc)
     if oh:
-        ng.append("壁の頁の開口部に寸法がある（【必須】48・68：壁の頁には開口部の寸法も番号の札も書かない）: %s%s" % (oh[:8], " ほか" if len(oh) > 8 else ""))
+        ng.append("7 壁の頁の開口部に寸法がある（【必須】48・68：壁の頁には開口部の寸法も番号の札も書かない）: %s%s" % (oh[:8], " ほか" if len(oh) > 8 else ""))
     if ph:
-        warn.append("（ ）書きの候補 %d 件（【必須】49・39。場所の説明・室名の書き足しなら消す）: %s%s"
+        warn.append("8 （ ）書きの候補 %d 件（【必須】49・39。場所の説明・室名の書き足しなら消す）: %s%s"
                     % (len(ph), "、".join(ph[:12]), " ほか" if len(ph) > 12 else ""))
 
     # 9. 備考の項目が文で終わっている（54）
     bs = bikou_sentences(doc)
     if bs:
-        warn.append("備考の項目が文で終わっている候補 %d 件（【必須】54：「未算入」「〜で計算」のように何をしたかで止める）: %s%s"
+        warn.append("9 備考の項目が文で終わっている候補 %d 件（【必須】54：「未算入」「（矩計図参照）」のように何をしたかで止める）: %s%s"
                     % (len(bs), "、".join(bs[:12]), " ほか" if len(bs) > 12 else ""))
 
     # 10. テラス・バルコニーなどの上下（開放部分の頁と照らした印）
     tu = terrace_updown(doc)
     if tu:
-        ng.append("テラス・バルコニー・ポーチ・ピロティを描いた頁に、備考の「上下」の項目が無い（例「テラス1 上下：上 外気・下 開放部分（求積図）→ 未算入」。開放部分の頁と平面図で照らしてから書く）: %s" % "、".join(tu))
+        ng.append("10 テラス・バルコニー・ポーチ・ピロティを描いた頁に、備考の「上下」の項目が無い（例「テラス1 上下：上 外気・下 開放部分（求積図）→ 未算入」。開放部分の頁と平面図で照らしてから書く）: %s" % "、".join(tu))
 
     # 11・12. 面積の式の箱の改行の形・図の中の寸法・参照数値の赤枠の位置（【必須】44）
     fl = formula_lines(doc)
     if fl:
-        ng.append("面積の式の箱が決まった改行の形でない（名前／1項ずつ改行（行末に＋）／＝合計。【必須】44）: %s%s"
+        ng.append("11 面積の式の箱が決まった形でない（44 の改行の形：名前／1項ずつ改行（行末に＋）／＝合計か、96 の1行の形：凡例名 計算式＝答え。【必須】44・96）: %s%s"
                   % ("、".join(fl[:8]), " ほか" if len(fl) > 8 else ""))
     fd = formula_dims_in_drawing(doc)
     if fd:
-        warn.append("式の項の寸法が図の中に見当たらない（図の中の各長方形に寸法を書く。元図面の寸法なら赤枠）: %s" % "、".join(fd[:8]))
+        warn.append("11b 式の項の寸法が図の中に見当たらない（図の中の各長方形に寸法を書く。元図面の寸法なら赤枠）: %s" % "、".join(fd[:8]))
     lw, lo, lh = annot_layout(doc)
     if lw:
-        warn.append("文字の箱の行が箱の幅より長い（ビューアで折り返す。箱を広げるか言葉を短く。11c）: %s%s"
+        warn.append("11c 文字の箱の行が箱の幅より長い（ビューアで折り返す。箱を広げるか言葉を短く。11c）: %s%s"
                     % ("、".join(lw[:8]), " ほか" if len(lw) > 8 else ""))
     if lo:
-        ng.append("文字の箱どうしが重なる（重ねない。混みあうときは引出線で離す。【必須】73・75）: %s%s"
+        ng.append("20〜25 文字の箱どうしが重なる（重ねない。混みあうときは引出線で離す。【必須】73・75）: %s%s"
                     % ("、".join(lo[:8]), " ほか" if len(lo) > 8 else ""))
     op = off_page(doc)
     if op:
         ng.append("25b 注釈が頁の外へはみ出す（頁を分けるか箱を小さく）: %s%s"
                   % ("、".join(op[:8]), " ほか %d 件" % (len(op) - 8) if len(op) > 8 else ""))
     if lh:   # NG（〜と～・斜めの札をそろえて、本当に隠す所だけが出るようにした）
-        ng.append("札が元図面の文字・寸法を隠す（隠さない所へずらし、離れたら引出線。11c）: %s%s"
+        ng.append("11c 札が元図面の文字・寸法を隠す（隠さない所へずらし、離れたら引出線。11c）: %s%s"
                     % ("、".join(lh[:10]), " ほか %d 件" % (len(lh) - 10) if len(lh) > 10 else ""))
     ma = mark_alignment(doc)
     if ma:
-        ng.append("参照数値の赤枠が数字からずれている（hl.word_boxes の枠で描く。逆向きの文字に注意）: %s%s"
+        ng.append("12 参照数値の赤枠が数字からずれている（hl.word_boxes の枠で描く。逆向きの文字に注意）: %s%s"
                   % ("、".join(ma[:8]), " ほか" if len(ma) > 8 else ""))
 
     # 13〜19. 見た目の決まり（【必須】59〜70）と熱橋の長さの二重計上（02 の 2.9）
@@ -1285,16 +1469,16 @@ def main():
     c2, w2 = hl.checkback_72_80(doc)      # 20・22〜25. 【必須】72〜80（CAD求積の説明の枠・床の種類の札・説明の箱の数・白地・住戸の色）
     cng, cwarn = cng + c2, cwarn + w2
     if cng:
-        ng.append("見た目の決まりの形でない（【必須】59〜80・熱橋は 02 の 2.9）: %s%s" % ("、".join(cng[:12]), " ほか %d 件" % (len(cng) - 12) if len(cng) > 12 else ""))
+        ng.append("13〜25 見た目の決まりの形でない（【必須】59〜80・熱橋は 02 の 2.9）: %s%s" % ("、".join(cng[:12]), " ほか %d 件" % (len(cng) - 12) if len(cng) > 12 else ""))
     if cwarn:
-        warn.append("見た目の決まりの候補（目で見て判断。【必須】59〜80）: %s%s" % ("、".join(cwarn[:12]), " ほか" if len(cwarn) > 12 else ""))
+        warn.append("13〜25 見た目の決まりの候補（目で見て判断。【必須】59〜80）: %s%s" % ("、".join(cwarn[:12]), " ほか" if len(cwarn) > 12 else ""))
 
     # 26〜29. 面積・高さの頁の見た目（【必須】82〜85・89）
     eng, ewarn = checkback_1208b(doc)
     if eng:
-        ng.append("面積・高さの頁の見た目（【必須】82〜85）: %s%s" % ("、".join(eng[:12]), " ほか %d 件" % (len(eng) - 12) if len(eng) > 12 else ""))
+        ng.append("26〜29 面積・高さの頁の見た目（【必須】82〜85）: %s%s" % ("、".join(eng[:12]), " ほか %d 件" % (len(eng) - 12) if len(eng) > 12 else ""))
     if ewarn:
-        warn.append("面積・高さの頁の見た目の候補: %s" % "、".join(ewarn[:12]))
+        warn.append("26〜29 面積・高さの頁の見た目の候補: %s" % "、".join(ewarn[:12]))
     # 30. 寸法の札の引出線（【必須】86）・32. 引出線の交差（90）
     lc = leaders_check(doc)
     if lc:
@@ -1327,6 +1511,14 @@ def main():
     # 50. 凡例の線は色のある色（【必須】95）
     for m_ in legend_color_checks(doc):
         ng.append(m_)
+    # 51〜53. 位置は図面・式は「凡例名 計算式＝答え」・禁止の言葉（【必須】96）
+    _n96, _w96 = rule96_checks(doc)
+    ng += _n96
+    warn += _w96
+    # 54〜56. 凡例を方位で分けたら図の中に方位を書かない・ふちのある箱は白地・開口部の頁を作らない（【必須】98・71）
+    ng += rule98_checks(doc)
+    # 60. 屋根・勾配の式の寸法が図の中にあるか（【必須】96。注意）
+    warn += slope_dims_check(doc)
     # 33〜42. 相談役の確認項目（【必須】91）
     sn, sw = soudan_1208(doc, a.pdf, a.type)
     if sn:
@@ -1393,6 +1585,7 @@ def main():
         for n in ng:
             print("  -", n)
         print("直してから出す（「できた」と言わない）。決まりの場所は references/01_拾い図の作り方.md（3.3・3.3b・3.6）。")
+        print("まとめ：NG %d 件・注意 %d 件" % (len(ng), len(warn)))
         return 1
     print("OK", os.path.basename(a.pdf), "（%d 頁・%.1f MB）" % (doc.page_count, mb))
     # 点検 OK の印：案件の .data に拾い図の MD5 を書く（「できた」と知らせる前に、この印と最新の PDF を比べられるように）。
@@ -1405,6 +1598,7 @@ def main():
     except Exception as e:  # 印が書けなくても点検の結果は変えない
         print("（点検OKの印を書けなかった：%s）" % e)
     print("このあと：画像にして重なり・読みやすさを目で見る（3.6 の 5）。hiroi_walls.py で壁が読めるか。")
+    print("まとめ：NG 0 件・注意 %d 件（注意で通すものは、直さない理由を確認の記録に書く）" % len(warn))
     return 0
 
 

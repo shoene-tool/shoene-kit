@@ -199,13 +199,24 @@ def main():
     print("保存:", out); print("保存:", csv_out)
 
 
+def mono_font(wb, name="游ゴシック"):
+    """色は白黒だけ・字は游ゴシック（太字なし）。見出しの塗りは灰色 217（D9D9D9）だけ残す。"""
+    from openpyxl.styles import Font
+    for ws in wb.worksheets:
+        for row in ws.iter_rows():
+            for c in row:
+                if c.value is not None or c.has_style:
+                    f = c.font
+                    c.font = Font(name=name, size=f.size or 11, bold=False, italic=f.italic, underline=f.underline)
+
+
 def build_xlsx(out, d, kihon, spec, opn, walls, floors, roofs, perims):
     import openpyxl
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter
     wb = openpyxl.Workbook()
-    head = PatternFill("solid", fgColor="DDEBF7")
-    bold = Font(bold=True)
+    head = PatternFill("solid", fgColor="D9D9D9")   # 見出しは灰色 217（色は白黒だけ）
+    bold = Font(name="游ゴシック", bold=False)
 
     def sheet(name, cols, widths=None, first=False):
         ws = wb.active if first else wb.create_sheet(name)
@@ -319,6 +330,7 @@ def build_xlsx(out, d, kihon, spec, opn, walls, floors, roofs, perims):
     ws = sheet("要確認", ["番号", "内容"], [6, 90])
     for i, s in enumerate(list(d.get("要確認") or []) + notes):
         ws.append([i + 1, s])
+    mono_font(wb)
     wb.save(out)
 
 

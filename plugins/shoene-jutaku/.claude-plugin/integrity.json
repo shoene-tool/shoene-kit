@@ -1,18 +1,18 @@
 {
  "plugin": "shoene-jutaku",
- "version": "1.0.5",
+ "version": "1.0.6",
  "files": {
   ".claude-plugin/icon.png": "945de6037a7510d31afdba4abda88572e77d9ea0dfc146edb0db3bc059324522",
-  ".claude-plugin/plugin.json": "e4ccedce16bab8c3907a2ba88575cec6adef2afef91e277a80c54228582f3877",
-  "skills/gaihi-jutaku/SKILL.md": "aa79dbd16dc16a2800aa15c86061626bf042ef6ed37cffcc6d7cec69354ee973",
-  "skills/gaihi-jutaku/references/入力シートと部位の決まり.md": "623a576ad1f6e00e786ad1dbdecc5dd2a434e02a3e72e9260429d4ea00cefbb6",
-  "skills/gaihi-jutaku/scripts/gaihi_build.py": "ea487cf96761f5f232ddb83671e91ab5e8a27b555d2cddaba1f9136bf581f05d",
+  ".claude-plugin/plugin.json": "c98e1be299788379e10511471c7addb23ee0dff1147a6e5cce02740466507fd7",
+  "skills/gaihi-jutaku/SKILL.md": "e72b38a0f8a1da2e94c6d3bc3910869cb135fb918d126141cc0828a2732c03b1",
+  "skills/gaihi-jutaku/references/入力シートと部位の決まり.md": "ff4120cddbec5a51444908765ab404584aa8945caa9f733e0019bf7f8f6332bf",
+  "skills/gaihi-jutaku/scripts/gaihi_build.py": "120042ea55b102ea1c6b757f41f876c0f4db1917aabf4329524211dd97defc57",
   "skills/gaihi-jutaku/scripts/gaihi_pdf.py": "f236d0f45f549b1246c0e0c42583854dae8b98a89e06d803928158a551870b2a",
-  "skills/gaihi-jutaku/scripts/netsukyo_xlsx.py": "544202e8d184ba49271ec59e2bc3ebbb7d6a940c3deb0f203ca870ea935321c9",
+  "skills/gaihi-jutaku/scripts/netsukyo_xlsx.py": "df1e113500a9227e2ecc4e152630c371a9703d89c4cd44d5cece668608ef7023",
   "skills/gaihi-jutaku/scripts/upwhfrate_pdf.ps1": "a42d1289153262bc118907ab64644d13058620ea04d2266445a8535c0724264d",
   "skills/ichiji-jutaku/SKILL.md": "e4229a223bf510c93a43421033b84df557be75f6aee7da8717f651f4da010c16",
   "skills/ichiji-jutaku/references/設備の根拠と入力の決まり.md": "9ee6304151ed3c16a28f6ad8095396a772cc0f44217bac6dfbf0240104969f2b",
   "skills/ichiji-jutaku/設備入力_例.yaml": "e8c7cce662efc32c116f68f8fd6df20d898caef59268bfa306085860af13343c"
  },
- "sig": "j2R1sawPngbkZUzyN1gZTbjQ/gcbANTp2plWA+9M0VV4tvpf6QRCfN27W/egSA8+Kw/emK88OIYLLLvAvFuSCw=="
+ "sig": "VfNN7WhH+zMp8Er+c7T7Tfkdy6EG+BQBTNufs4WoklbNDfkWpXxZS6JHXp3f55PtYTkHm9xHc/R/Y+llmB8XBQ=="
 }

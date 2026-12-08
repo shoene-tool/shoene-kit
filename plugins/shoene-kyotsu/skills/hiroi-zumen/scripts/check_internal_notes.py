@@ -88,6 +88,9 @@ def check(path, allow, text_pages=True):
                 for dm in DATE.finditer(text):
                     if "勾配" in text[max(0, dm.start() - 4):dm.start()]:
                         continue  # 勾配 6/10 は日付でない
+                    if dm.group(0).endswith("/10") and (text.split(" ")[0] == dm.group(0) or "勾配" in text
+                                                         or text[max(0, dm.start() - 1):dm.start()] == "「"):
+                        continue  # 勾配の札「3/10」だけの箱・勾配の説明の中の「3/10」は日付でない（勾配の三角形の見本）
                     found.append("日付 " + dm.group(0))
                     break
             if found:

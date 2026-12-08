@@ -128,14 +128,74 @@ def removal_plan(work):
     return go, keep
 
 
+def recycle_file(path):
+    """ファイルを 1 つ、ごみ箱へ移す（あとで戻せる）。確認・エラー・管理者の画面は出さない（出る場面では消さずに False）。
+    ごみ箱が使えない場所（ネットワークなど）も消さずに False。"""
+    if os.name != "nt":
+        return False
+    import ctypes
+    from ctypes import wintypes
+
+    class SHFILEOPSTRUCTW(ctypes.Structure):
+        if ctypes.sizeof(ctypes.c_void_p) == 4:
+            _pack_ = 1  # 32 ビットの Windows では詰めた形
+        _fields_ = [("hwnd", wintypes.HWND), ("wFunc", wintypes.UINT), ("pFrom", wintypes.LPCWSTR),
+                    ("pTo", wintypes.LPCWSTR), ("fFlags", ctypes.c_ushort), ("fAnyOperationsAborted", wintypes.BOOL),
+                    ("hNameMappings", ctypes.c_void_p), ("lpszProgressTitle", wintypes.LPCWSTR)]
+
+    FO_DELETE = 3
+    # FOF_SILENT | FOF_NOCONFIRMATION | FOF_ALLOWUNDO（ごみ箱へ） | FOF_NOERRORUI（エラー・管理者の画面を出さない）
+    flags = 0x0004 | 0x0010 | 0x0040 | 0x0400
+    op = SHFILEOPSTRUCTW(None, FO_DELETE, os.path.abspath(path) + "\0", None, flags, False, None, None)
+    try:
+        r = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
+    except Exception:
+        return False
+    return r == 0 and not op.fAnyOperationsAborted and not os.path.exists(path)
+
+
 def to_recycle(path):
-    """ごみ箱へ移す（あとで戻せる）。ごみ箱が使えない場所（ネットワークなど）は消さずに NG を返す。"""
-    kind = "DeleteDirectory" if os.path.isdir(path) else "DeleteFile"
-    ps = ("Add-Type -AssemblyName Microsoft.VisualBasic; "
-          f"[Microsoft.VisualBasic.FileIO.FileSystem]::{kind}($env:SHOENE_TARGET, 'OnlyErrorDialogs', 'SendToRecycleBin')")
-    r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, timeout=120,
-                       env=dict(os.environ, SHOENE_TARGET=path))
-    return r.returncode == 0 and not os.path.exists(path)
+    """ごみ箱へ移す。フォルダは、いちばん下のファイルから 1 つずつごみ箱へ移し、空になったフォルダを下から順に消す
+    （Dropbox などの中でフォルダごと移すと「管理者の権限が必要」と出ることがあるため）。
+    消せなかったものの一覧を返す（空なら全部消えた）。消せないものは、そのまま残す。"""
+    if not os.path.isdir(path):
+        return [] if recycle_file(path) else [path]
+    left = []
+    for root, dirs, files in os.walk(path, topdown=False):
+        for f in files:
+            p = os.path.join(root, f)
+            if not recycle_file(p):
+                left.append(p)
+        try:
+            os.rmdir(root)  # 空になったフォルダだけ消える（中が残っていれば消えない）
+        except OSError:
+            if not any(x.startswith(root + os.sep) for x in left):
+                left.append(root)
+    return left
+
+
+SYNC_NAMES = (("dropbox", "Dropbox"), ("onedrive", "OneDrive"), ("google drive", "Google ドライブ"),
+              ("googledrive", "Google ドライブ"), ("my drive", "Google ドライブ"),
+              ("icloud", "iCloud Drive"), ("box", "Box"))
+
+
+def sync_kind(path):
+    """作業フォルダが、Dropbox・OneDrive などの同期フォルダの中なら、その名前（無ければ空）。"""
+    parts = os.path.abspath(path or "").replace("\\", "/").lower().split("/")
+    for part in parts:
+        for key, name in SYNC_NAMES:
+            if part == key or (key != "box" and part.startswith(key)):
+                return name
+    return ""
+
+
+def sync_note(work):
+    """同期フォルダの中なら、取り外しの前に同期を一時停止する一言。"""
+    kind = sync_kind(work)
+    if not kind:
+        return ""
+    return (f"作業フォルダは {kind} の中にあります。取り外しの前に、{kind} の同期を一時停止してください"
+            "（同期中だと、消せないファイルが残ることがあります。終わったら同期を戻してください）。")
 
 
 def remove_all(argv):
@@ -153,17 +213,21 @@ def remove_all(argv):
         for p in keep:
             say("  残す：" + p + "（案件フォルダ＝成果物）")
         say("  残す：作業フォルダのほかのファイル（お客様の資料）・Python の部品（ほかのソフトでも使うため）")
+        if sync_note(work):
+            say("【先に】" + sync_note(work))
         say("この一覧を利用者に見せ、選択肢のポップアップで「取り外す／やめる」と聞く。「取り外す」なら、同じ 1 行の最後に --実行 を付けて実行する。")
         return 0
     ng = []
     md = os.path.join(work, "CLAUDE.md") if work else ""
     if md and md not in go and md_strip(md):
         say("OK CLAUDE.md の省エネの部分だけ消した（お客様が書いた分は残した）：" + md)
+    left = []
     for p in go:
-        ok = to_recycle(p)
-        say(("OK" if ok else "NG") + " ごみ箱へ：" + p)
-        if not ok:
+        rest_ = to_recycle(p)
+        say(("OK" if not rest_ else "NG") + " ごみ箱へ：" + p)
+        if rest_:
             ng.append(p)
+            left += rest_
     exe = find_claude()
     if not exe:
         say("【外せない】claude コマンドが見つからない。設定画面のプラグインの一覧から外すか、配布元に問い合わせるよう伝える。")
@@ -175,8 +239,18 @@ def remove_all(argv):
             ng.append(n)
     code, last = run(exe, ["plugin", "marketplace", "remove", MARKET])
     say(("OK" if code == 0 else "NG") + f" 配布所の登録を消す：{last}")
+    if left:
+        say("【消せずに残ったもの】管理者の画面は出さずに止めた。残っているのは次の場所（ほかは、ごみ箱へ移した）：")
+        for p in left[:20]:
+            say("  残った：" + p)
+        if len(left) > 20:
+            say(f"  ほか {len(left) - 20} 件")
+        kind = sync_kind(work) or "Dropbox・OneDrive などの同期ソフト"
+        say(f"利用者に伝える：{kind} の同期を一時停止し、Claude を閉じてから、残った場所をエクスプローラーで消してください"
+            "（フォルダごとで消えないときは、下の階層のファイルから 1 つずつ）。終わったら同期を戻してください。"
+            "残っていても、ツールの動きには害はありません。")
     if ng:
-        say("【取り外せなかったもの】" + "・".join(ng) + "。そのまま残っている（消してはいない）。出た文を利用者に伝える。")
+        say("【取り外せなかったもの】" + "・".join(ng) + "。そのまま残っている。出た文を利用者に伝える。")
         return 1
     say("【取り外しが終わった】Claude のアプリを閉じて開き直すと、ツールは出てこなくなります。案件フォルダ（成果物）とお客様の資料はそのままです。"
         "消したものは、ごみ箱から戻せます。古いプラグインの写しは Claude Code があとで自動で片付けます。")

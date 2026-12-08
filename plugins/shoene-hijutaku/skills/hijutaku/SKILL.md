@@ -34,6 +34,7 @@ description: 非住宅の省エネ計算。拾い図と仕様から非住宅入�
    `powershell -NoProfile -ExecutionPolicy Bypass -File ${CLAUDE_PLUGIN_ROOT}/skills/hijutaku/scripts/excel_apply.ps1 <入力シートの写し.xlsx> <手順.json> <出力.xlsx>`
    - 手順 JSON の書き方は excel_apply.ps1 の先頭のとおり（`set`・`clear` など）。**openpyxl で公式の入力シートを保存しない**（入力規則・名前の定義が壊れて読み込めなくなる）。
    - 選択肢のある欄（プルダウン）は、入力マニュアルの候補と一字一句同じ言葉にする（違うと WEBPRO でエラーになる）。
+   - 【モデル建物法】様式C1 の機種は、メーカーの仕様書で見分ける：JIS B 8616・天井カセット・三相 → 「パッケージエアコンディショナ(空冷式)」、JIS C 9612・壁掛・単相 → 「ルームエアコンディショナ」（モデル建物法の入力マニュアルの空調の機種の頁）。名前に「エアコン」とあるだけで決めない。
 4. `excel_check.ps1` で開き直し、エラーの値が無いことを確かめる。
 5. 【標準入力法】書いた値が見出しの列と合っているか、共用の通り道が階ごとにそろっているかを止める点検にかける（NG なら直してから 3 へ）：
    `python -I ${CLAUDE_PLUGIN_ROOT}/skills/hijutaku/scripts/check_input_columns.py <入力シート.xlsx>`（列のずれ・大分類と小分類・数値の列・様式1 との写し）

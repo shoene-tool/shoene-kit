@@ -62,7 +62,8 @@ AI = konkyo.AI
 DATA_SUBS = ("作業記録", "参照", "途中")
 SETTING_PARENT = "ショートカットの行き先の親フォルダ"
 SETTING_NAME = "ショートカットの名前"
-DEFAULT_NAME = "共有_{案件名}"
+DEFAULT_NAME = "{行き先の名前}"   # ショートカット先のフォルダの名前
+OLD_DEFAULT = "共有_{案件名}"     # 前の既定（環境設定にこのまま書いてあれば、今の既定として扱う）
 NOTE = "申し送り.md"
 SRC_FILE = os.path.join(".data", "参照", "元資料の場所.txt")   # 1行目に元資料のパス（AI が読む所）
 READ_EXT = (".pdf", ".jww", ".dxf", ".xlsx", ".xls", ".docx", ".doc", ".jpg", ".png", ".tif", ".tiff")
@@ -191,23 +192,53 @@ def kind_of(t):
     return "ローカルのドライブ"
 
 
+def link_label(fmt, case, target):
+    """ショートカットの名前。{行き先の名前}＝行き先のフォルダの名前・{案件名}＝案件フォルダの名前。"""
+    fmt = fmt or DEFAULT_NAME
+    if fmt == OLD_DEFAULT:
+        fmt = DEFAULT_NAME
+    base = os.path.basename(target.rstrip("\\/")) if target else ""
+    if not base or base.endswith(":"):
+        base = konkyo.case_name(case)
+    name = fmt.replace("{行き先の名前}", base).replace("{案件名}", konkyo.case_name(case))
+    return SAFE.sub("_", name).strip() or "元資料"
+
+
+def long_path(p):
+    """8.3 の短い名前（例 RINME_~1）を長い名前にする（ショートカットの行き先と比べるため）。見えなければそのまま。"""
+    if os.name != "nt" or "~" not in p:
+        return p
+    try:
+        import ctypes
+        buf = ctypes.create_unicode_buffer(32768)
+        n = ctypes.windll.kernel32.GetLongPathNameW(p, buf, 32768)
+        return buf.value if 0 < n < 32768 else p
+    except Exception:
+        return p
+
+
 def make_link(case, target, name):
     """案件フォルダの直下に .lnk を作る（Windows のショートカット）。行き先はどの種類のパスでもよい。"""
     target = norm_target(target)
-    name = SAFE.sub("_", name).strip() or "共有"
-    lnk = os.path.join(os.path.abspath(case), name + ".lnk")
+    name = link_label(name, case, target)
+    base = os.path.join(os.path.abspath(case), name)
     exists = os.path.exists(target)
     if os.name != "nt":
         raise SystemExit("ショートカット（.lnk）は Windows でだけ作れます。")
-    ps = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:CF_LNK);"
-          "$s.TargetPath=$env:CF_TARGET;"
+    # 同じ名前で行き先が違うショートカットがあれば、上書きせずに「_2」「_3」を付ける（同じ行き先なら作り直す）
+    ps = ("[Console]::OutputEncoding=[Text.Encoding]::UTF8;$sh=New-Object -ComObject WScript.Shell;"
+          "$t=$env:CF_TARGET.TrimEnd('\\');$i=1;$lnk=$env:CF_BASE+'.lnk';"
+          "while((Test-Path -LiteralPath $lnk) -and ($sh.CreateShortcut($lnk).TargetPath.TrimEnd('\\') -ne $t)){$i++;$lnk=$env:CF_BASE+'_'+$i+'.lnk'};"
+          "$s=$sh.CreateShortcut($lnk);$s.TargetPath=$env:CF_TARGET;"
           "if(Test-Path -LiteralPath $env:CF_TARGET -PathType Container){$s.WorkingDirectory=$env:CF_TARGET};"
-          "$s.Save()")
-    env = dict(os.environ, CF_LNK=lnk, CF_TARGET=target)
+          "$s.Save();Write-Output $lnk")
+    env = dict(os.environ, CF_BASE=base, CF_TARGET=long_path(target))
     r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", ps],
                        env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    lnk = (r.stdout or "").strip().splitlines()[-1].strip() if (r.stdout or "").strip() else base + ".lnk"
     if r.returncode != 0 or not os.path.exists(lnk):
         raise SystemExit(f"ショートカットを作れませんでした：{(r.stderr or r.stdout).strip()[:300]}")
+    name = os.path.basename(lnk)[:-4]
     print(f"ショートカット：{name}.lnk → {target}（{kind_of(target)}）")
     if not exists:
         print("  ※ 今この PC からは行き先が見えません（つながっていない・同期の前・パスの書き間違い）。"
@@ -343,8 +374,7 @@ def cmd_make(case, kind, nonres, link, link_name, work, src=None):
     print(f"案件フォルダ：{case}")
     print("作った段のフォルダ：" + ("・".join(made) if made else "（全部ありました）"))
     work = work or find_work(case)
-    name = link_name or read_setting(work, SETTING_NAME) or DEFAULT_NAME
-    name = name.replace("{案件名}", konkyo.case_name(case))
+    name = link_name or read_setting(work, SETTING_NAME) or DEFAULT_NAME   # 名前は make_link で行き先から決める
     rc, target = 0, ""
     if src:
         src = norm_target(src)
@@ -842,7 +872,7 @@ def main(argv):
             raise SystemExit("link <案件フォルダ> <パス>")
         case = os.path.abspath(a[0])
         work = find_work(case)
-        name = (name or read_setting(work, SETTING_NAME) or DEFAULT_NAME).replace("{案件名}", konkyo.case_name(case))
+        name = name or read_setting(work, SETTING_NAME) or DEFAULT_NAME
         make_link(case, a[1], name)
         return 0
     if cmd == "check":

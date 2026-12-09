@@ -48,6 +48,26 @@ def license_part():
             hinshitsu_part()
 
 
+def this_pc_person():
+    """この PC で導入確認をした人の名前（導入確認の画面で入れた名前）。無ければ ""。"""
+    try:
+        import dounyu_kakunin
+        r = json.load(open(dounyu_kakunin.record_path(), encoding="utf-8"))
+        n = str(r.get("名前", "")).strip()
+        return n if n and not any(c in n for c in '\\/:*?"<>|') else ""
+    except Exception:
+        return ""
+
+
+def new_person_note(me, kaiwa_kiroku):
+    """この PC では会話を「作る」と決まっているのに、名乗った人（me）の会話がまだのときの知らせ。"""
+    return (f"【役割ごとの会話：{me} さんの分がまだ】この PC では役割ごとの会話を作ることになっているが、{me} さんの会話がまだ無い。"
+            "聞き直さずに、最初の返事で作る（利用者には「" + me + " さん用の会話を作ります」とだけ伝える）：\n"
+            f"1. 省エネ設定/社員一覧.md に {me} さんがいなければ足し、shoene-setup スキルの「B. 役割を作る」の 2（make_roles.py）を実行する（契約人数を超えて止まったら、作らずにそのわけを伝える）。\n"
+            f"2. 同じスキルの「E. 役割ごとの会話を作る」の 0・3・4 を、{me} さんの分だけ行う（題名 省エネ作業役（{me}用）・省エネ相談役（{me}用）。分けるか・誰が使うかはもう聞かない）。\n"
+            "3. 役割の中身（サブエージェント）は Claude Code を開き直すと読み込まれる。会話はその前に作ってよい。")
+
+
 def kaiwa_part():
     """役割はあるのに、この PC で役割ごとの会話を作ったか・聞かないかの記録が無ければ（更新のあとなど）、ボタンで聞くよう知らせる。
     Claude デスクトップアプリのときだけ（黒い画面（CLI）には会話を作る道具が無く、利用者の手作業になってしまうため）。"""
@@ -56,7 +76,15 @@ def kaiwa_part():
     try:
         import license_check
         import kaiwa_kiroku
-        if not license_check.count_roles(WORK) or kaiwa_kiroku.status(WORK):
+        st = kaiwa_kiroku.status(WORK)
+        if st == "聞かない":
+            return
+        me = this_pc_person()
+        if st == "作った":
+            if me and not os.path.exists(os.path.join(WORK, "担当", me, ".data", "会話.md")):
+                say(new_person_note(me, kaiwa_kiroku))
+            return
+        if not license_check.count_roles(WORK):
             return
         tanto = os.path.join(WORK, "担当")
         have = [n for n in (sorted(os.listdir(tanto)) if os.path.isdir(tanto) else [])

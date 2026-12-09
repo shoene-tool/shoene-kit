@@ -12,6 +12,8 @@
 使い方:
   python -I kadou_ima.py <作業フォルダ>          作り直す（中身が同じなら書かない）
   python -I kadou_ima.py <作業フォルダ> --show   書かずに出す
+  python -I kadou_ima.py <作業フォルダ> --会話の名前 "省エネ相談役（太郎用）"   その会話の今の題名（お客様が付けた名前）を出す。
+                                                 省エネホーム・Information は .system/会話の名前.md の ID から。取れなければ渡した名前のまま
   python -I kadou_ima.py --hook                  会話が終わるたび（Stop フック）。作業フォルダの外では何もしない。失敗しても会話は止めない
 """
 import datetime
@@ -69,11 +71,20 @@ CACHE = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), 
 
 def title_of(f, cache):
     """会話の題名（custom-title の最後の値）。大きさが同じなら控えを使い、増えた所だけ読む。"""
+    return titles_of(f, cache)[0]
+
+
+def titles_of(f, cache):
+    """(今の題名, 役割の題名)。今の題名＝お客様がアプリで付けた（付け替えた）最後の題名。
+    役割の題名＝題名の履歴の中の「省エネ作業役（〇〇用）」の形のもの（作るときにツールが付けた名前。付け替えても役割の会話と分かる）。"""
     size = os.path.getsize(f)
     c = cache.get(f)
+    if c and len(c) < 3:
+        c = None                 # 前の形の控え（役割の題名が無い）は読み直す
     if c and c[1] == size:
-        return c[0]
+        return c[0], c[2]
     title = c[0] if c else ""
+    role = c[2] if c else ""
     start = c[1] if (c and c[1] < size) else 0
     try:
         with open(f, "rb") as fh:
@@ -87,10 +98,12 @@ def title_of(f, cache):
                     continue
                 if d.get("type") == "custom-title" and d.get("customTitle"):
                     title = d["customTitle"]
+                    if ROLE.match(title.strip()):
+                        role = title.strip()
     except OSError:
         pass
-    cache[f] = [title, size]
-    return title
+    cache[f] = [title, size, role]
+    return title, role
 
 
 def last_time(f):
@@ -121,7 +134,7 @@ def last_time(f):
 
 
 def sessions(work, now):
-    """題名ごとに、いちばん新しい動きの時刻。"""
+    """会話ごと（役割の会話は役割ごと）に、いちばん新しい動きの時刻と、出す題名。{鍵: (時刻, 出す題名, 役割の題名)}"""
     since = (now - datetime.timedelta(days=DAYS)).timestamp()
     try:
         cache = json.load(open(CACHE, encoding="utf-8"))
@@ -132,14 +145,16 @@ def sessions(work, now):
         try:
             if os.path.getmtime(f) < since:
                 continue
-            t = title_of(f, cache).strip()
+            t, role = titles_of(f, cache)
+            t = t.strip()
         except OSError:
             continue
         if not t:
             continue
         x = last_time(f)
-        if t not in out or x > out[t]:
-            out[t] = x
+        key = role or t
+        if key not in out or x > out[key][0]:
+            out[key] = (x, t, role)
     try:
         os.makedirs(os.path.dirname(CACHE), exist_ok=True)
         json.dump({k: v for k, v in cache.items() if os.path.exists(k)}, open(CACHE, "w", encoding="utf-8"), ensure_ascii=False)
@@ -248,7 +263,8 @@ def build(work, now=None):
     acts = sessions(work, now)
     cases = case_notes(work)
     # 作業役・相談役の会話だけを書く（Information・省エネホーム・案件の会話の行は書かない）
-    rows = [row(t, x, now, info_for(work, t, cases)) for t, x in acts.items() if ROLE.match(t.strip())]
+    # 出す名前は、お客様がアプリで付けた会話の題名（付け替えたら新しい題名）。題名が取れないときだけ役割の名前
+    rows = [row(disp or role, x, now, info_for(work, role, cases)) for _k, (x, disp, role) in acts.items() if role]
     order = {"🟢": 0, "⚠️": 1, "⏸️": 2, "💤": 3}
     rows.sort(key=lambda r: (order.get(r[0], 9), r[1]))
     counts = {k: sum(1 for r in rows if r[0] == k) for k in ("🟢", "⚠️", "⏸️", "💤")}
@@ -275,7 +291,49 @@ def write(work, text):
     return p, True
 
 
+def kaiwa_mei(work, name):
+    """お客様に見せる会話の名前：その会話の今の題名（アプリで付けた・付け替えた名前）。取れなければ name のまま。
+    役割の会話は題名の履歴で、省エネホーム・Information は .system/会話の名前.md の ID（会話の記録のファイル名）で見つける。"""
+    name = (name or "").strip()
+    try:
+        cache = json.load(open(CACHE, encoding="utf-8"))
+    except (OSError, ValueError):
+        cache = {}
+    best = None
+    files = glob.glob(os.path.join(proj_dir(work), "*.jsonl"))
+    if ROLE.match(name):
+        for f in files:
+            try:
+                t, role = titles_of(f, cache)
+                if role == name and t.strip():
+                    x = os.path.getmtime(f)
+                    if best is None or x > best[0]:
+                        best = (x, t.strip())
+            except OSError:
+                continue
+    else:
+        sid = ""
+        try:
+            for ln in open(os.path.join(work, ".system", "会話の名前.md"), encoding="utf-8"):
+                cells = [c.strip() for c in ln.strip().strip("|").split("|")]
+                if len(cells) >= 3 and cells[0] == name:
+                    sid = cells[2]
+        except OSError:
+            pass
+        f = os.path.join(proj_dir(work), sid + ".jsonl") if sid else ""
+        if f and os.path.exists(f):
+            t = titles_of(f, cache)[0].strip()
+            if t:
+                best = (0, t)
+    return best[1] if best else name
+
+
 def main(argv):
+    if "--会話の名前" in argv:
+        i = argv.index("--会話の名前")
+        w = find_work(argv[0] if argv and not argv[0].startswith("--") else os.getcwd()) or os.getcwd()
+        print(kaiwa_mei(w, argv[i + 1] if i + 1 < len(argv) else ""))
+        return 0
     if "--hook" in argv:
         try:
             try:

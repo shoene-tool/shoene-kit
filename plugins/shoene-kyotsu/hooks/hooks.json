@@ -29,6 +29,20 @@
             "timeout": 30
           }
         ]
+      },
+      {
+        "matcher": "SendUserFile|mcp__ccd_view__show_pane",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python",
+            "args": [
+              "-I",
+              "${CLAUDE_PLUGIN_ROOT}/scripts/okuru_guard.py"
+            ],
+            "timeout": 15
+          }
+        ]
       }
     ],
     "Stop": [

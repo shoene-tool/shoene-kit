@@ -221,6 +221,8 @@ def finish(out, path, pages=()):
         sys.exit("保存しない：同じ名前のファイルがある（前のものを old" + chr(92) + "<YYMMDD_HHMM>" + chr(92) + " に移してから）")
     hl.drop_tmp_page(out)
     hl.subset_yu_only(out)
+    hl.merge_prev(out)     # --頁 のとき、描き直さない頁は前の版から
     out.save(path, garbage=4, deflate=True, use_objstms=1)   # 同じ元図面の中身が頁ごとに重なって膨らむのを防ぐ（17MB が 3MB ほどになる）
     hl.require_widths(path)    # 中で require_no_table・require_no_comments・require_titles
-    print("保存した:", path, "（次に check_hiroi_all.py で全部の点検）")
+    print("保存した:", path)
+    hl.check_after(path)       # 描いた直後に機械の点検（目で見るのはこのあと）

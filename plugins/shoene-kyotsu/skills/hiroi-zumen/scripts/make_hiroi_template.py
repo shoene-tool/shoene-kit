@@ -8,6 +8,10 @@
 
 使い方:
   案件で使う:  python -I make_hiroi.py <.data/参照 のグレースケール版.pdf> <【AI出力】05_拾い図/拾い図_<物件名>_<YYMMDD>.pdf> <.data/途中/拾い表.csv>
+  直した頁だけ: python -I make_hiroi.py <同じ3つ> --頁 3,5 --前の版 <old に移した前の拾い図.pdf>
+               頁は書き出す PDF の1枚目から数える（表紙を書き出すなら表紙が 1）。描かない頁は前の版から写す。頁を足す・減らすときは全部描き直す。
+               直した値（高さ・寸法・方位・仕様の記号）を使っているほかの頁も --頁 に入れる。迷ったら全部描き直す。
+  描き終わると、機械の点検（check_hiroi_all.py）が続けて流れる。NG を先に直してから目で見る。
   動作確認:    python -I make_hiroi_template.py --demo <作業フォルダ>
                架空の建物の図面（demo_元図面.pdf）を作り、それに拾い図を描く。案件のデータは使わない。
   拾い表（csv）は頭の整理用。.data/途中 に置き、提出しない・拾い図の PDF に入れない。
@@ -29,6 +33,7 @@ import hiroi_lib as H  # noqa: E402
 # =====================================================================
 # ここから案件ごとに書き換える（下の数字はすべて架空の例）
 # =====================================================================
+CHECK = ["--no-kyuseki", "架空の例"]   # 描いた直後の点検に足す引数（--type 戸建・--kyuseki <意匠図.pdf>::頁 など。01 の 3.6）
 PAGES = [1]                      # 元図面の写しから使う頁（1 始まり）。順は 方位確認 → 高さ → 各階の外壁 → 屋根 → 床面積
 UP_DEG = 0.0                     # 図面の上の方位角（真北から時計回りの度）。配置図の真北から決める
 
@@ -85,9 +90,10 @@ def draw(src, out, csv_path):
     H.require_gray(src)               # 下絵はグレースケール版（.data/参照/<元の名前>_グレースケール.pdf）。色が残っていたら止まる
     doc = H.copy_pages(src, PAGES)
     pgs = [H.Pg(doc[i]) for i in range(len(PAGES))]   # 頁を写し終えてから Pg を作る
+    H.CHECK = CHECK
     pg = pgs[0]
     rows = []
-    for fl, ws in WALLS.items():
+    for fl, ws in (WALLS.items() if H.want(1) else ()):   # 頁ごとに if H.want(頁): で囲む（--頁 のとき、描かない頁は前の版から）
         color = H.RED
         pts = [to_pt(ws[0][0])] + [to_pt(w[1]) for w in ws]
         pg.poly(pts, color, 2.5)
@@ -98,14 +104,17 @@ def draw(src, out, csv_path):
             rows.append(dict(部位="外壁", 階=fl, 面=face, 方位=name, 方位角=deg, 区分=kind,
                              長さ_mm=round(L, 2), 高さ_mm=HGT[fl]))
         H.legend(pg, 60, 700, [(color, f"外壁 W H={HGT[fl]}mm C=1.0 外気", None)])
-    pg.title(s=TITLE)   # 図面枠の内側の空いている所に、finish が自動で置く
+    if H.want(1):
+        pg.title(s=TITLE)   # 図面枠の内側の空いている所に、finish が自動で置く
     back = H.finish(doc, out)
     H.require_widths(out)             # 出す前の点検（線の太さ・拾い表の頁・作者とコメント・題名）。開き直して見る
-    with open(csv_path, "w", newline="", encoding="utf-8-sig") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
-        w.writeheader()
-        w.writerows(rows)
+    if rows and not H.ONLY:   # 直した頁だけのときは、その頁の行だけになるので拾い表は書き換えない
+        with open(csv_path, "w", newline="", encoding="utf-8-sig") as f:
+            w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+            w.writeheader()
+            w.writerows(rows)
     print("保存:", out, "／拾い表:", csv_path, "／元図面の側で元に戻した番号の数:", back)
+    H.check_after(out)                # 描いた直後に機械の点検（目で見るのはこのあと）
 
 
 if __name__ == "__main__":

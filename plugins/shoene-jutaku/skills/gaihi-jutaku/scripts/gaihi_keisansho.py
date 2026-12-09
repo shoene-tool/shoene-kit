@@ -73,6 +73,39 @@ def kouzou(name):
     return ""
 
 
+# 外皮計算書の形の版（見た目・頁・欄を変えたら上げる）。作った Excel の文書のキーワードに印を入れ、
+# 更新のあとの片付け（seiri.gaihi_katachi）が、印の無い・古い外皮計算書を「作り直しが要る」と知らせる
+GAIHI_FORM = "1.0.14"
+GAIHI_MARK = "shoene-gaihi-form:"
+
+
+def gaihi_form_of(path):
+    """外皮計算書（xlsx）の形の版。印が無ければ空。"""
+    try:
+        import openpyxl
+        kw = openpyxl.load_workbook(path, read_only=True).properties.keywords or ""
+    except Exception:
+        return ""
+    m = re.search(re.escape(GAIHI_MARK) + r"([0-9.]+)", kw)
+    return m.group(1) if m else ""
+
+
+def sheet_mismatch(units, uinfo, mo, kihon_kouzou):
+    """申し送りシートに書いてある値（空でないもの）と、計算書に使う値（集計表入力の 住戸:・基本の構造）が違う所。
+    集計表入力の値がシートより先に使われるので、黙って食い違わないように止める。[(住戸, 項目, シート, 計算書)]"""
+    out = []
+    for u in units:
+        x, m = uinfo.get(u) or {}, mo.get(u) or {}
+        for k in ("外皮ルート", "仕様基準のルート", "住戸タイプ名"):
+            sv, yv = str(m.get(k) or "").strip(), str(x.get(k) or "").strip()
+            if sv and yv and sv != yv:
+                out.append((u, k, sv, yv))
+        sk, yk = kouzou(m.get("構造")), kouzou(kihon_kouzou)
+        if sk and yk and sk != yk:
+            out.append((u, "構造", str(m.get("構造")), str(kihon_kouzou)))
+    return out
+
+
 COVER = [("D8", "建築地", ("建築地", "建設地", "建築場所")), ("D13", "設計者　資格", ("設計者資格", "設計者の資格")),
          ("D14", "設計者　登録番号", ("設計者登録番号", "設計者の登録番号")), ("D15", "設計者　氏名", ("設計者氏名", "設計者の氏名", "設計者")),
          ("D17", "作成日", ("作成日",)), ("D19", "設計者　住所", ("設計者住所", "設計者の住所"))]
@@ -274,6 +307,9 @@ def tsukuru(yaml_path, out, moushiokuri=None):
     uinfo = {}
     for x in d.get("住戸") or []:
         uinfo[str(x.get("住戸", "A"))] = x
+    for u, k, sv, yv in sheet_mismatch(units, uinfo, mo, kihon.get("構造")):
+        gb.errors.append(f"住戸 {u}: 申し送りシートの{k}「{sv}」と、計算書に使う値「{yv}」が違う（どちらが正しいか担当の方に聞き、"
+                         "シートか集計表入力を直してから作る）")
     routes = {}
     for u in units:
         x, m = uinfo.get(u) or {}, mo.get(u) or {}
@@ -668,6 +704,7 @@ def tsukuru(yaml_path, out, moushiokuri=None):
     auto = {"部位リスト_基礎": range(gh.FB0, gh.FB1 + 1), "熱橋リスト": range(gh.TB0, gh.TB1 + 1), "開口部リスト": range(gh.O0, gh.O1 + 1)}
     for ws_ in wb.worksheets:                                  # 字は必ずセルの幅に収める（長い文は折り返す）
         gh.fit_text(ws_, range(gh.N0, gh.N1 + 1) if ws_.title.startswith("計算書_") else auto.get(ws_.title, ()))
+    wb.properties.keywords = GAIHI_MARK + GAIHI_FORM
     wb.save(out)
     print("保存:", out, "（住戸", len(units), "・計算書のシート", "・".join(shape["calc_names"]) or "なし",
           ("・仕様基準の住戸 " + "・".join(shape["shiyou_rows"])) if shape["shiyou_rows"] else "", "）")

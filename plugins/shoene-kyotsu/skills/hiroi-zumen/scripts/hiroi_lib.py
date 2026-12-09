@@ -641,6 +641,7 @@ def hoi(up_deg, normal_deg_from_up):
 def copy_pages(src_path, pages):
     """元図面の写しから必要な頁だけを新しい PDF に写す（元のファイルは開くだけで保存しない）。pages は 1 始まり。"""
     src = fitz.open(src_path)
+    SRC.append(src_path)
     doc = fitz.open()
     for p in pages:
         doc.insert_pdf(src, from_page=p - 1, to_page=p - 1)
@@ -656,6 +657,7 @@ def finish(doc, out_path):
         place_titles()
     drop_tmp_page(doc)
     back = subset_yu_only(doc)
+    merge_prev(doc)     # --頁 のとき、描き直さない頁は前の版から
     doc.save(out_path, garbage=3, deflate=True)
     print("頁数:", doc.page_count, "／大きさ:", round(os.path.getsize(out_path) / 1e6, 2), "MB")
     return back
@@ -1388,3 +1390,115 @@ if __name__ == "__main__":
         print(f, "拾い表の頁:", table_pages(f) or "なし")
         print(f, "注釈の作者・コメント・ポップアップ:", check_comments(f) or "なし")
         print(f, "題名が四隅に無い頁:", title_missing(f) or "なし")
+
+
+# ---------------- 直した頁だけ描き直す（--頁 3,5 --前の版 <前の拾い図.pdf>）・描いた直後の点検 ----------------
+# 案件のスクリプトの引数から取りのぞく（前からあるスクリプトの「引数は3つ」の決まりはそのまま使える）。
+# 頁の番号は、このスクリプトが書き出す PDF の頁（1 枚目から数える。スクリプトが表紙の頁も書き出すなら、表紙が 1）。
+ONLY = set()      # 描き直す頁（空なら全部）
+PREV = ""         # 前の版の拾い図（描き直さない頁はここから写す）
+SRC = []          # 下絵（copy_pages で開いたもの。描いた直後の点検の --base に使う）
+
+
+def _pages_arg(t):
+    out = set()
+    for part in str(t).replace("、", ",").split(","):
+        part = part.strip()
+        if "-" in part:
+            a, b = part.split("-", 1)
+            out.update(range(int(a), int(b) + 1))
+        elif part:
+            out.add(int(part))
+    return out
+
+
+def _take_args(argv):
+    global ONLY, PREV
+    i = 1
+    while i < len(argv):
+        if argv[i] in ("--頁", "--pages") and i + 1 < len(argv):
+            ONLY = _pages_arg(argv[i + 1])
+            del argv[i:i + 2]
+        elif argv[i] in ("--前の版", "--prev-hiroi") and i + 1 < len(argv):
+            PREV = argv[i + 1]
+            del argv[i:i + 2]
+        else:
+            i += 1
+    if ONLY and not PREV:
+        raise SystemExit("--頁 を使うときは --前の版 <前の拾い図.pdf> も付ける（描き直さない頁はそこから写す）")
+
+
+_take_args(_sys.argv)
+
+
+def want(n):
+    """この頁（拾い図の頁・1 始まり）を描くか。--頁 が無ければ全部描く。案件のスクリプトは頁ごとに if H.want(n): で囲む。"""
+    return not ONLY or n in ONLY
+
+
+def merge_prev(doc):
+    """描き直さない頁を、前の版の拾い図の同じ頁と入れ替える（注釈ごと写す。作業用の頁を消したあとに呼ぶ）。入れ替えた頁の数。"""
+    if not ONLY:
+        return 0
+    if not os.path.exists(PREV):
+        raise SystemExit(f"前の版の拾い図が無い：{PREV}")
+    prev = fitz.open(PREV)
+    if prev.page_count != doc.page_count:
+        raise SystemExit(f"前の版の頁の数（{prev.page_count}）と今の頁の数（{doc.page_count}）が違う。頁を足した・減らしたときは全部描き直す（--頁 を付けない）")
+    bad = sorted(n for n in ONLY if n < 1 or n > doc.page_count)
+    if bad:
+        raise SystemExit(f"--頁 の番号が頁の外：{bad}")
+    k = 0
+    for i in range(doc.page_count):
+        if (i + 1) in ONLY:
+            continue
+        doc.delete_page(i)
+        doc.insert_pdf(prev, from_page=i, to_page=i, start_at=i)
+        k += 1
+    print("前の版から写した頁:", k, "／描き直した頁:", ",".join(str(n) for n in sorted(ONLY)))
+    for w in cross_values(doc):
+        print("注意", w)
+    return k
+
+
+_VAL = re.compile(r"H\s*=\s*([0-9][0-9,]*)")
+
+
+def cross_values(doc):
+    """描き直した頁と前の版から写した頁で、高さの札（H=…）の値の組が食い違う所（直した値をほかの頁も使っていないかの注意）。"""
+    def vals(i):
+        out = set()
+        for a in doc[i].annots() or []:
+            out.update(x.replace(",", "") for x in _VAL.findall(a.info.get("content", "") or ""))
+        return out
+    new = set().union(*[vals(n - 1) for n in ONLY]) if ONLY else set()
+    old = set().union(*[vals(i) for i in range(doc.page_count) if (i + 1) not in ONLY])
+    if new and old and (old - new):
+        return [f"前の版から写した頁に、描き直した頁に無い高さ H={','.join(sorted(old - new))} がある。直した値をその頁でも使っていれば、その頁も --頁 に入れて描き直す"]
+    return []
+
+
+CHECK = []        # 描いた直後の点検に足す引数（案件のスクリプトで H.CHECK = ["--type", "戸建", "--no-kyuseki", "理由"] など）
+
+
+def check_after(out):
+    """描いた直後に、機械の点検（check_hiroi_all.py）をまとめて流す。目で見るのはこのあと（NG を先に直す）。終了コードを返す。"""
+    import subprocess
+    if os.environ.get("HIROI_NO_CHECK"):
+        return 0
+    me = os.path.join(os.path.dirname(os.path.abspath(__file__)), "check_hiroi_all.py")
+    args = [_sys.executable, "-I", me, out]
+    for b in dict.fromkeys(SRC):
+        args += ["--base", b]
+    if PREV:
+        args += ["--prev", PREV]
+    args += list(CHECK)
+    print("―― 描いた直後の点検（機械）――")
+    r = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    lines = (r.stdout + r.stderr).strip().splitlines()
+    ng = [x for x in lines if x.startswith("NG")]
+    for x in (ng[:30] if ng else lines[-5:]):
+        print(x)
+    if ng:
+        print(f"NG {len(ng)} 件：目で見る前に、先にこれを直して描き直す（直した頁だけなら --頁 と --前の版）")
+    return r.returncode

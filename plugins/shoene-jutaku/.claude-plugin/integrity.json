@@ -1,14 +1,14 @@
 {
  "plugin": "shoene-jutaku",
- "version": "1.0.13",
+ "version": "1.0.14",
  "files": {
   ".claude-plugin/icon.png": "945de6037a7510d31afdba4abda88572e77d9ea0dfc146edb0db3bc059324522",
-  ".claude-plugin/plugin.json": "940e20aa75aa8ec66da9afa96df564c4bb03e826095c8f7fd0b045f38fb70572",
-  "skills/gaihi-jutaku/SKILL.md": "9d9f49567a2854085715907438d2b433b7938d1f36cc67ec07163554a7d4770e",
+  ".claude-plugin/plugin.json": "93c599a87db84805a69c25e42fd3d640b7e8440ff5b9e42df5676506f9ca442f",
+  "skills/gaihi-jutaku/SKILL.md": "3a5ad2ae2ac137d5286de4ff27fdc47e87dc76c95b3d1177e7fab37198c50b3e",
   "skills/gaihi-jutaku/references/入力シートと部位の決まり.md": "9c0f56b4c2ede8830ebf59fe30115694f1a266d551ef8a0dea73aa2436075450",
   "skills/gaihi-jutaku/scripts/gaihi_build.py": "4d0f598aa9207f21d6fc478db5c61cde4454f6bf3b3c5fd36e18cf5e7892416a",
   "skills/gaihi-jutaku/scripts/gaihi_hinagata.py": "970165564802cb62110a6c4425dbd6d9dcda599c93fb1335f15a34edc66a6d91",
-  "skills/gaihi-jutaku/scripts/gaihi_keisansho.py": "21dccf7666dc9030d982a7a4e7ec9cad20c334fb5f045baa54322aff3fcf3afc",
+  "skills/gaihi-jutaku/scripts/gaihi_keisansho.py": "6a4624d60505b43c5c7d92aec264de158142f1b4e9d12a55e470db60ec1d8a51",
   "skills/gaihi-jutaku/scripts/gaihi_keisansho_pdf.ps1": "bb768426e458f0b9987222d71eae126051593043b0bc4aba3a80a62ac5d3da15",
   "skills/gaihi-jutaku/scripts/gaihi_pdf.py": "f236d0f45f549b1246c0e0c42583854dae8b98a89e06d803928158a551870b2a",
   "skills/gaihi-jutaku/scripts/hidden_desk.py": "cf2100607d6ff6422d750807f951ecb5e38fd96766bd4fba369a45dcf53f3dac",
@@ -24,5 +24,5 @@
   "skills/ichiji-jutaku/scripts/moushiokuri_ichiji.py": "0a173afd36259967446cea481e7b988c0d1b75f1579697b92bef139720089f78",
   "skills/ichiji-jutaku/設備入力_例.yaml": "e8c7cce662efc32c116f68f8fd6df20d898caef59268bfa306085860af13343c"
  },
- "sig": "88VfE7aubUKEic39U1U+a0H0BxOfcbh47mBIlwEsTlGLxD0vShwcNuqR6IAEUJijrb/1KGIMIuUJ/Vm8wlmaDg=="
+ "sig": "WLfXsCiI2BQ6uoEY7D8QeV0l4pvgXuk0o1TXCA5lDtjbMZWA7+9zXlPKGevCXxh2K3OMK0pl7aUxPRvb95naCg=="
 }

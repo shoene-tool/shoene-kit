@@ -264,6 +264,30 @@ def sheets(case, look=False):
     return m.run(case, look)
 
 
+def gaihi_katachi(case):
+    """【AI出力】03 の外皮計算書のうち、今の形の印が無い・古いものを、申し送りに「作り直しが要る」と1行（作り直しは集計表入力から道具で。勝手に作り直さない）。"""
+    import glob
+    p = jutaku_tool()
+    if not p:
+        return []
+    gk = os.path.join(os.path.dirname(p), "gaihi_keisansho.py")
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("gaihi_keisansho_seiri", gk)
+    m = importlib.util.module_from_spec(spec)
+    sys.path.insert(0, os.path.dirname(p))
+    spec.loader.exec_module(m)
+    old = []
+    for f in glob.glob(os.path.join(case, "【AI出力】03*", "外皮計算書_*.xlsx")):
+        v = m.gaihi_form_of(f)
+        if not v or _v(v) < _v(m.GAIHI_FORM):
+            old.append(os.path.basename(f))
+    if not old:
+        return []
+    line = f"- 🟡 外皮計算書が前の形です（{'・'.join(old[:3])}）。「外皮計算書を今の形で作り直して」と頼んでください（中身は集計表入力から作り直します）"
+    _note_ai(case, line)
+    return ["前の形の外皮計算書を知らせた"]
+
+
 def kiroku(work, res):
     """片付けが動いた記録（.system/片付けの記録.log。新しい 300 行だけ残す）。"""
     try:
@@ -295,7 +319,7 @@ def run(work, look=False, target_of=lnk_target):
     out = []
     for c in ([] if look else basho.cases(work)):
         msgs = []
-        for f in (lambda: rename_note(c), lambda: upgrade_note(c), lambda: fix_stages(c), lambda: rename_old_link(c, work, target_of), lambda: kimari_henkou(c), lambda: sheets(c)):
+        for f in (lambda: rename_note(c), lambda: upgrade_note(c), lambda: fix_stages(c), lambda: rename_old_link(c, work, target_of), lambda: kimari_henkou(c), lambda: sheets(c), lambda: gaihi_katachi(c)):
             try:
                 msgs += f()
             except Exception as e:  # 1つの案件の失敗で、ほかを止めない

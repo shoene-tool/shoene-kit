@@ -44,8 +44,30 @@ def license_part():
                 + dounyu_kakunin.command_line(WORK))
         else:
             kaizen_part()
+            iten_part()
             kaiwa_part()
             hinshitsu_part()
+
+
+def iten_part():
+    """前の形（担当/<名前>/案件/<案件>）が残っていれば、直下に並べる形へ移すかを聞くよう知らせる（「やめる」と記録した作業フォルダでは聞かない）。"""
+    try:
+        sys.path.insert(0, HERE)
+        import iten
+        if iten.status(WORK) != "まだ":
+            return
+        rows = iten.plan(WORK)
+        n_case = sum(1 for k, _a, _b in rows if k == "案件")
+        say("【案件フォルダの並べ方が新しくなった】この版から、案件フォルダは作業フォルダの直下に並べる（担当者のフォルダで分けない。"
+            "役割の記録は隠しフォルダ .system に置く）。この作業フォルダには前の形の案件が " + str(n_case) + " 件ある。\n"
+            "最初の返事で、まず 1 行で「移すと、Dropbox の共有やショートカットが切れることがあります（共有しているフォルダがあれば、移したあとに共有し直してください）」と伝え、"
+            "次の 1 行で一覧を出して見せる（何も動かさない）：\n" + iten.command_line(WORK, "--一覧") + "\n"
+            "そのうえで選択肢のポップアップで「前の案件を作業フォルダの直下に移しますか？」と聞く（ボタン「移す」＝説明「一覧のとおり移します。消すものはありません。同じ名前は _2 を付けます。」／"
+            "「やめる」＝説明「今の場所のまま使います。あとで「前の案件を直下に移して」と頼めば移せます。」）。\n"
+            "「移す」なら：" + iten.command_line(WORK, "--移す") + "\n「やめる」なら：" + iten.command_line(WORK, "--やめる") + "\n"
+            "移すまでも、前の場所の案件はそのまま使える。")
+    except Exception:
+        pass
 
 
 def this_pc_person():
@@ -60,13 +82,17 @@ def this_pc_person():
 
 
 def new_person_note(me, kaiwa_kiroku):
-    """この PC では会話を「作る」と決まっているのに、名乗った人（me）の会話がまだのときの知らせ。"""
-    return (f"【役割ごとの会話：{me} さんの分がまだ】この PC では役割ごとの会話を作ることになっているが、{me} さんの会話がまだ無い。"
-            "聞き直さずに、最初の返事で作る（利用者には「" + me + " さん用の会話を作ります」とだけ伝える）：\n"
-            f"1. 省エネ設定/社員一覧.md に {me} さんがいなければ足し、shoene-setup スキルの「B. 役割を作る」の 2（make_roles.py）を実行する（契約人数を超えて止まったら、作らずにそのわけを伝える）。\n"
-            f"2. 同じスキルの「E. 役割ごとの会話を作る」の 0・3・4 を、{me} さんの分だけ行う（題名 省エネ作業役（{me}用）・省エネ相談役（{me}用）。分けるか・誰が使うかはもう聞かない）。\n"
-            "3. 役割の中身（サブエージェント）は Claude Code を開き直すと読み込まれる。会話はその前に作ってよい。")
-
+    """この PC では会話を「作る」と決まっているのに、導入確認で名乗った人（me）の役割がまだのときの知らせ。"""
+    import basho
+    cand = basho.candidates(WORK)
+    return (f"【役割ごとの会話：{me} さんの分がまだ】この PC では役割ごとの会話を作ることになっているが、{me} さんの作業役・相談役がまだ無い。"
+            "聞き直さずに（作るかどうかは聞かない）、最初の返事で次を行う：\n"
+            f"1. 選択肢のポップアップで「{me} さんの作業役と相談役に名前を付けてください」と聞く（ボタンは候補の "
+            + "・".join(cand) + "。自分で考えた名前は「その他」に書いてもらう。楽しい名前でよい。使えない字 \\ / : * ? \" < > | と、もう使っている名前は避ける）。\n"
+            "2. 省エネ設定/社員一覧.md に、その名前と英字ID（半角の小文字英字と数字）を足し、shoene-setup スキルの「B. 役割を作る」の 2（make_roles.py）を実行する（契約人数を超えて止まったら、作らずにそのわけを伝える）。\n"
+            "3. 同じスキルの「E. 役割ごとの会話を作る」の 0・3・4 を、その名前の分だけ行う（題名 省エネ作業役（<名前>用）・省エネ相談役（<名前>用））。\n"
+            "4. 最後に次の 1 行で記録する：" + kaiwa_kiroku.command_line(WORK, "作った", me) + "\n"
+            "役割の中身（サブエージェント）は Claude Code を開き直すと読み込まれる。会話はその前に作ってよい。")
 
 def kaiwa_part():
     """役割はあるのに、この PC で役割ごとの会話を作ったか・聞かないかの記録が無ければ（更新のあとなど）、ボタンで聞くよう知らせる。
@@ -81,19 +107,19 @@ def kaiwa_part():
             return
         me = this_pc_person()
         if st == "作った":
-            if me and not os.path.exists(os.path.join(WORK, "担当", me, ".data", "会話.md")):
+            import basho
+            if me and me not in kaiwa_kiroku.people(WORK) and not os.path.exists(os.path.join(basho.role_dir(WORK, me), "会話.md")):
                 say(new_person_note(me, kaiwa_kiroku))
             return
         if not license_check.count_roles(WORK):
             return
-        tanto = os.path.join(WORK, "担当")
-        have = [n for n in (sorted(os.listdir(tanto)) if os.path.isdir(tanto) else [])
-                if os.path.exists(os.path.join(tanto, n, ".data", "会話.md"))]
+        import basho
+        have = [n for n, d in basho.roles(WORK) if os.path.exists(os.path.join(d, "会話.md"))]
         say("【役割ごとの会話】この PC では、まだ役割ごとの会話（省エネ作業役（〇〇用）・省エネ相談役（〇〇用））を作っていない。"
             "最初の返事で、選択肢のポップアップ（AskUserQuestion）で「担当ごとに、作業役と相談役の会話を作りますか？"
             "（会話を開けば役割どうしのやり取りが見え、直接話しかけられます）」と聞く（ボタンは「作る」＝説明「ツールに担当ごとの専用 AI が付き、その会話を開いて言葉で直接頼めます（役割どうしのやり取りも見えます）。」／「今はしない」＝説明「次に起動したときにまた聞きます。」／「今後聞かない」＝説明「このパソコンでは聞きません（あとで「役割ごとの会話を作って」と頼めば作れます）。」）。\n"
             "「作る」なら shoene-setup スキルの「E. 役割ごとの会話を作る」の 0・2〜5 を行い（分けるかはもう聞かない）、最後に次の 1 行で記録する：\n"
-            + kaiwa_kiroku.command_line(WORK, "作った") + "\n"
+            + kaiwa_kiroku.command_line(WORK, "作った", this_pc_person()) + "\n"
             "「今後聞かない」なら次の 1 行で記録する：\n" + kaiwa_kiroku.command_line(WORK, "聞かない") + "\n"
             "「今はしない」なら何も記録せず、そのまま作業してよい（次に起動したときにまた聞く）。"
             + (f"\n会話の控え（会話.md）がすでにある人：{'・'.join(have)}。この PC で作った会話なら（会話の一覧で題名が見つかれば）、聞かずに「作った」と記録するだけでよい。" if have else ""))
@@ -255,7 +281,7 @@ def update_part():
 
 def hide_protected():
     """作業フォルダの中の、書き換えると作業が止まるもの（ライセンスキー・役割ファイル）の入ったフォルダと、
-    人が開かなくてよいフォルダ（.obsidian・担当/<名前>/.data・ツールの設定のフォルダ「省エネ設定」）を、
+    人が開かなくてよいフォルダ（.obsidian・.system（役割の記録）・ツールの設定のフォルダ「省エネ設定」）を、
     Windows の隠しフォルダにする（誤って触らないように）。中身は変えないので、改ざん検知には影響しない。
     ファイルではなくフォルダに印を付ける（隠しファイルは上書きできないことがあるため）。"""
     if os.name != "nt":
@@ -278,7 +304,8 @@ def hide_protected():
         # 名前を変えると道具の直しが広くなるので、名前はそのままで隠すだけ（Dropbox は隠し属性を運ばないので、起動のたびに付ける）。
         # 作業フォルダの約束（CLAUDE.md）は直下に置かず、この隠しフォルダ .claude の中に置く（move_claude_md）。
         targets += [prot, os.path.join(WORK, ".claude"), os.path.join(WORK, ".obsidian"), os.path.join(WORK, "省エネ設定")]
-        tanto = os.path.join(WORK, "担当")
+        targets.append(os.path.join(WORK, ".system"))  # 役割の記録（.system/役割/<名前>）
+        tanto = os.path.join(WORK, "担当")  # 前の形（移すまで）
         for name in (os.listdir(tanto) if os.path.isdir(tanto) else []):
             old = os.path.join(tanto, name, "記憶")
             new = os.path.join(tanto, name, ".data")
@@ -296,7 +323,7 @@ def hide_protected():
 
 
 def dot_dirs(work, depth=5):
-    """作業フォルダの直下と、担当者・案件フォルダの中にある、点で始まるフォルダ（.obsidian・.claude・.data など。
+    """作業フォルダの直下と、案件フォルダの中にある、点で始まるフォルダ（.obsidian・.claude・.data など。
     ツールが作ったものも、あとからお客様の道具が作ったものも）。Windows では点で始まる名前でも隠しにならないため、
     起動のたびに隠しの印を付ける（2026-12-09 担当の指摘）。点で始まるフォルダの中と、深い所（depth より下）は見ない。"""
     out = []

@@ -2,7 +2,7 @@
 # SHOENE-ORIGINAL © 省エネ計算 自動ツール（Shoene Tool）配布元。オリジナル（正規の版）は、正規の配布所 https://github.com/shoene-tool/shoene-kit から入れたものだけです。写して配ること・ほかの AI に学ばせる・読ませること・中身をまねて似たものを作ることは、利用規約で禁止しています。
 """同じ属性の役割（作業役どうし・相談役どうし）の「今」の MD を、同じひな形でそろえる・形が違えば出す（読むだけ）。
 
-- ひな形（TEMPLATE）は make_roles.py が 担当/<名前>/.data/今_作業役.md・今_相談役.md を作るときに使う（正本はここ）。
+- ひな形（TEMPLATE）は make_roles.py が .system/役割/<名前>/今_作業役.md・今_相談役.md を作るときに使う（正本はここ）。
 - 形：1行目「# 絵文字 題名」→ 2行目「🕒 最終更新：」→ 凡例と件数の表「| 印 | 意味 | 件数 |」
   （🟢 進行中→⏳ 待ち→💤 休止中→🟥 担当判断→☑️ 済み→📁 合計 の6行。0 件の行も消さない）
   →「## 📋 一覧」の「| | 案件 | 状態 | 次・⏳ |」→「## 📝 案件詳細」は <details> で畳む。
@@ -87,7 +87,9 @@ def check_text(text):
 def targets(work):
     out = []
     for r in ROLES:
-        out += glob.glob(os.path.join(work, "担当", "*", ".data", f"今_{r}.md"))
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import basho
+        out += [os.path.join(d, f"今_{r}.md") for _n, d in basho.roles(work) if os.path.exists(os.path.join(d, f"今_{r}.md"))]
     return sorted(out)
 
 

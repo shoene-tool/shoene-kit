@@ -217,13 +217,6 @@ def work_of(case):
 
 
 def cases_of(work):
-    """作業フォルダの中の案件フォルダ（担当/<名前>/案件/<案件>）。"""
-    out = []
-    base = os.path.join(work, "担当")
-    if not os.path.isdir(base):
-        return out
-    for n in sorted(os.listdir(base)):
-        d = os.path.join(base, n, "案件")
-        if os.path.isdir(d):
-            out += [os.path.join(d, c) for c in sorted(os.listdir(d)) if os.path.isdir(os.path.join(d, c))]
-    return out
+    """作業フォルダの中の案件フォルダ（直下に並ぶもの。前の形 担当/<名前>/案件/<案件> も）。"""
+    import basho
+    return basho.cases(work)

@@ -3,8 +3,8 @@
 r"""初めての方の練習用：架空の見本の案件を1つ作り、1案件の流れを通しで試せるようにする。
 
 使い方:
-  python -I mihon_anken.py <作業フォルダ> [--名前 <担当の名前>]
-        担当/<名前>/案件/練習_見本邸/ を作る（名前を省くと「練習」）。元資料は 担当/<名前>/練習_元資料/ に
+  python -I mihon_anken.py <作業フォルダ> [--名前 <役割の名前>]
+        <作業フォルダ>/練習_見本邸/ を作る（担当の欄は --名前。省くと空）。元資料は .system/練習_元資料/ に
         架空の平面図・立面図・建具表の PDF を作る（実在の物件ではない。数字はすべて架空）。
         練習の手順は 案件フォルダの申し送り.md の「人から AI へ」に書く。練習が済んだらフォルダごと消してよい
 必要な部品：pymupdf（無ければ PDF は作らず、手順だけ書く）。
@@ -70,14 +70,14 @@ def draw(path, title, kind, wide=10010, deep=8190):
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("work")
-    ap.add_argument("--名前", dest="name", default="練習")
+    ap.add_argument("--名前", dest="name", default="")
     a = ap.parse_args(argv)
     work = os.path.abspath(a.work)
     if not os.path.isdir(os.path.join(work, "省エネ設定")):
         print("NG 作業フォルダ（初回設定をしたフォルダ）を渡す")
         return 2
-    case = os.path.join(work, "担当", a.name, "案件", CASE)
-    src = os.path.join(work, "担当", a.name, "練習_元資料")
+    case = os.path.join(work, CASE)
+    src = os.path.join(work, ".system", "練習_元資料")
     if os.path.exists(case):
         print(f"もうあります：{case}（作り直すときは、そのフォルダを消してから）")
         return 0
@@ -92,7 +92,7 @@ def main(argv=None):
         print(f"注意 PDF を作れませんでした（{e}）。手順だけ書きます")
         made = False
     r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "case_folder.py"), "make", case, "--種類", "住宅",
-                        "--元資料", src, "--リンク", src, "--作業フォルダ", work], capture_output=True, text=True, encoding="utf-8")
+                        "--元資料", src, "--リンク", src, "--作業フォルダ", work] + (["--担当", a.name] if a.name else []), capture_output=True, text=True, encoding="utf-8")
     if not os.path.isdir(case):
         print("NG 案件フォルダを作れませんでした\n" + r.stdout + r.stderr)
         return 1

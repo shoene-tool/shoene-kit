@@ -41,11 +41,20 @@ def status(work):
     return v.get("状態", "") if isinstance(v, dict) else ""
 
 
-def record(work, state):
+def people(work):
+    """この PC で会話を作った人（導入確認の画面で入れた名前）。"""
+    v = load().get(key(work))
+    return list(v.get("人", [])) if isinstance(v, dict) else []
+
+
+def record(work, state, person=""):
     if state not in STATES:
         raise ValueError(state)
     d = load()
-    d[key(work)] = {"状態": state, "日": datetime.date.today().isoformat()}
+    ppl = people(work)
+    if person and person not in ppl:
+        ppl.append(person)
+    d[key(work)] = {"状態": state, "日": datetime.date.today().isoformat(), "人": ppl}
     os.makedirs(os.path.dirname(path()), exist_ok=True)
     tmp = path() + ".tmp"
     with open(tmp, "w", encoding="utf-8", newline="\n") as f:
@@ -53,18 +62,23 @@ def record(work, state):
     os.replace(tmp, path())
 
 
-def command_line(work, state):
-    return f'python -I "{os.path.abspath(__file__)}" "{work}" {state}'
+def command_line(work, state, person=""):
+    return f'python -I "{os.path.abspath(__file__)}" "{work}" {state}' + (f' --人 "{person}"' if person else "")
 
 
 def main(argv):
+    person = ""
+    if "--人" in argv:
+        i = argv.index("--人")
+        person = argv[i + 1] if i + 1 < len(argv) else ""
+        argv = argv[:i] + argv[i + 2:]
     if len(argv) != 2 or (argv[1] not in STATES and argv[1] != "--status"):
         sys.exit(__doc__)
     work = argv[0]
     if argv[1] == "--status":
         print(status(work) or "まだ")
         return
-    record(work, argv[1])
+    record(work, argv[1], person)
     print(f"記録した：{argv[1]}（{path()}）")
 
 

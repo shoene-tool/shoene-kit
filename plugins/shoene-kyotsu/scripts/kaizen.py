@@ -94,14 +94,13 @@ def command_line(work):
 def local_names(work):
     """この作業フォルダの担当者のフォルダ名と案件フォルダ名（記録から取りのぞくため）。[(名前, 置きかえ)]"""
     out = []
-    base = os.path.join(work, "担当")
     try:
-        for p in os.listdir(base):
-            out.append((p, "〈担当〉"))
-            try:
-                out += [(c, "〈案件〉") for c in os.listdir(os.path.join(base, p, "案件"))]
-            except Exception:
-                pass
+        sys.path.insert(0, HERE)
+        import basho
+        out += [(n, "〈担当〉") for n in basho.role_names(work)]
+        out += [(os.path.basename(c), "〈案件〉") for c in basho.cases(work)]
+        for n, c in basho.old_cases(work):
+            out.append((n, "〈担当〉"))
     except Exception:
         pass
     return sorted({x for x in out if len(x[0]) >= 2}, key=lambda x: -len(x[0]))

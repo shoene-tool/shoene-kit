@@ -4,7 +4,7 @@ r"""今日やることの一覧（全部の案件から、期限の近い順）�
 
 使い方:
   python -I kyou_yarukoto.py <作業フォルダ> [--名前 <担当の名前>]
-        省エネ設定/今日やること.md（--名前 のときは 担当/<名前>/.data/今日やること.md）に書く。手で書かない
+        省エネ設定/今日やること.md（--名前 のときは .system/役割/<名前>/今日やること.md）に書く。手で書かない
 
 並べるもの：
   1. 期限が14日以内の案件（⛔ 過ぎた・🟥 7日以内・🟡 14日以内）
@@ -26,7 +26,17 @@ RANK = {"高": 0, "中": 1, "低": 2}
 
 
 def mine(path, name):
-    return not name or (os.sep + "担当" + os.sep + name + os.sep) in (os.path.abspath(path) + os.sep)
+    """その役割（name）が受け持つ案件の中のものか（name が空なら全部）。"""
+    if not name:
+        return True
+    import basho
+    d = os.path.abspath(path)
+    while d and not basho.is_case(d):
+        up = os.path.dirname(d)
+        if up == d:
+            return False
+        d = up
+    return basho.owner(d) == name
 
 
 def main(argv=None):
@@ -55,21 +65,21 @@ def main(argv=None):
             ki.append(f"| {os.path.basename(c)} | {len(n2)} | {old} |")
     lines += ["", "## 🔁 済んでいない指摘", "", "| 案件 | 件数 | 例 |", "|---|---|---|"] + (sh or ["| なし | 0 | |"])
     rows = []
-    base = os.path.join(work, "担当")
-    for n in (os.listdir(base) if os.path.isdir(base) else []):
+    import basho
+    for n, dd in basho.roles(work):
         if a.name and n != a.name:
             continue
-        p = os.path.join(base, n, ".data", "仕事の山.md")
+        p = os.path.join(dd, "仕事の山.md")
         if os.path.exists(p):
             for ln in open(p, encoding="utf-8"):
                 if ln.startswith("- [ ] "):
                     b = ln[6:].strip()
                     rows.append((RANK.get(b[:1], 1), n, b))
     rows.sort()
-    lines += ["", "## 📋 仕事の山の取れる行", "", "| 急ぎ | 担当 | 何を |", "|---|---|---|"]
+    lines += ["", "## 📋 仕事の山の取れる行", "", "| 急ぎ | 役割 | 何を |", "|---|---|---|"]
     lines += [f"| {b[:1]} | {n} | {b[2:].strip()[:60]} |" for _, n, b in rows[:15]] or ["| — | — | なし |"]
     lines += ["", "## ⏳ 答えを待っている聞いたこと", "", "| 案件 | 件数 | いちばん古い日 |", "|---|---|---|"] + (ki or ["| なし | 0 | |"])
-    out = os.path.join(base, a.name, ".data", "今日やること.md") if a.name else os.path.join(work, "省エネ設定", "今日やること.md")
+    out = os.path.join(basho.role_dir(work, a.name), "今日やること.md") if a.name else os.path.join(work, "省エネ設定", "今日やること.md")
     os.makedirs(os.path.dirname(out), exist_ok=True)
     open(out, "w", encoding="utf-8", newline="\n").write("\n".join(lines) + "\n")
     print(f"期限 {len(kg)}・指摘 {len(sh)} 案件・山 {len(rows)} 行・聞いたこと {len(ki)} 案件 → {out}")

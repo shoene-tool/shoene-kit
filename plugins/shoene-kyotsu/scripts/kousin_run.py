@@ -119,13 +119,12 @@ def removal_plan(work):
             except OSError:
                 pass
         go += sorted(glob.glob(os.path.join(work, ".claude", "agents", "shoene-*.md")))
-        tanto = os.path.join(work, "担当")
-        for name in (sorted(os.listdir(tanto)) if os.path.isdir(tanto) else []):
-            d = os.path.join(tanto, name, ".data")
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import basho
+        for _name, d in basho.roles(work):
             if os.path.isdir(d):
                 go.append(d)  # 役割の記憶・会話の控え
-            if os.path.isdir(os.path.join(tanto, name, "案件")):
-                keep.append(os.path.join(tanto, name, "案件"))
+        keep += basho.cases(work)
     for d in (os.path.join(home, ".claude", "shoene-kit"), os.path.join(cfg, "shoene-kit")):
         if os.path.isdir(d) and d not in go:
             go.append(d)  # 導入確認・表示名・役割の会話の記録

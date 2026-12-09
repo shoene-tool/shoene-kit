@@ -43,21 +43,19 @@ def memo_files(work):
     for d in (os.path.join(work, "省エネ設定"),):
         if os.path.isdir(d):
             out += [os.path.join(d, f) for f in os.listdir(d) if f.startswith("学び") and f.endswith(".md")]
-    base = os.path.join(work, "担当")
-    if os.path.isdir(base):
-        for n in os.listdir(base):
-            dd = os.path.join(base, n, ".data")
-            if os.path.isdir(dd):
-                out += [os.path.join(dd, f) for f in os.listdir(dd) if f.endswith(".md") and f not in ("仕事の山.md",)]
+    import basho
+    for _n, dd in basho.roles(work):
+        if os.path.isdir(dd):
+            out += [os.path.join(dd, f) for f in os.listdir(dd) if f.endswith(".md") and f not in ("仕事の山.md",)]
     return out
 
 
 def waits(work):
     out = []
     today = L.today()
-    base = os.path.join(work, "担当")
-    for n in (os.listdir(base) if os.path.isdir(base) else []):
-        p = os.path.join(base, n, ".data", "仕事の山.md")
+    import basho
+    for n, dd in basho.roles(work):
+        p = os.path.join(dd, "仕事の山.md")
         if not os.path.exists(p):
             continue
         for ln in open(p, encoding="utf-8"):

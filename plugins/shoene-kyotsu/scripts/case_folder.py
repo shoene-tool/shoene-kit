@@ -21,7 +21,8 @@ r"""案件フォルダを決まった形で作る・点検する・前の形か�
 
 使い方:
   python -I case_folder.py make  <案件フォルダ> --種類 住宅|非住宅|複合 [--非住宅 モデル|標準|両方]
-                                 [--元資料 <パス>] [--リンク <パス>] [--リンク名 <名前>] [--作業フォルダ <作業フォルダ>]
+                                 [--元資料 <パス>] [--リンク <パス>] [--リンク名 <名前>] [--作業フォルダ <作業フォルダ>] [--担当 <役割の名前>]
+        案件フォルダは作業フォルダの直下に置く（<作業フォルダ>/<案件名>。担当者で分けない）。--担当 は申し送り.md の担当の欄に書く役割の名前
         --元資料 は案件を始めるときにお客様に聞く（元の図面・受信資料のフォルダ）。--リンク を省くと、ショートカットも元資料の場所に作る
   python -I case_folder.py link  <案件フォルダ> <パス> [--リンク名 <名前>]
   python -I case_folder.py 元資料 <案件フォルダ> [<パス>] [--読む許可]
@@ -358,7 +359,7 @@ def cmd_source(case, path, allow):
     return 0 if ok else 1
 
 
-def cmd_make(case, kind, nonres, link, link_name, work, src=None):
+def cmd_make(case, kind, nonres, link, link_name, work, src=None, owner=""):
     case = os.path.abspath(case)
     os.makedirs(case, exist_ok=True)
     made = []
@@ -414,8 +415,10 @@ def cmd_make(case, kind, nonres, link, link_name, work, src=None):
         body = (NOTE_TEMPLATE.replace("{表示名}", shown_name(konkyo.case_name(case))).replace("{案件名}", konkyo.case_name(case)).replace("{種類}", label)
                 .replace("{リンク}", target or "（まだ）").replace("{元資料}", src or "（まだ）").replace("{日付}", datetime.date.today().isoformat())
                 .replace("{時刻}", (lambda n: f"{n.month}/{n.day} {n:%H:%M}")(datetime.datetime.now())))
+        if owner:
+            body = re.sub(r"(?m)^\|\s*担当\s*\|\s*\|", lambda m: f"| 担当 | {owner} |", body, count=1)
         open(note, "w", encoding="utf-8").write(body)
-        print(f"{NOTE}：作った（担当・取引先などは人が書き足す）")
+        print(f"{NOTE}：作った（" + (f"担当 {owner}・" if owner else "担当・") + "取引先などは人が書き足す）")
         cmd_view(case)  # 見る用（枠だけ・属性なし）もすぐ作る。案件の会話は最初の返事の前にこれを横に開く
     return rc
 
@@ -859,9 +862,10 @@ def main(argv):
         name = opt(a, "--リンク名")
         work = opt(a, "--作業フォルダ")
         src = opt(a, "--元資料")
+        owner = opt(a, "--担当")
         if kind not in ("住宅", "非住宅", "複合") or nonres not in ("モデル", "標準", "両方"):
             raise SystemExit("--種類 は 住宅・非住宅・複合、--非住宅 は モデル・標準・両方")
-        return cmd_make(a[0], kind, nonres, link, name, work, src)
+        return cmd_make(a[0], kind, nonres, link, name, work, src, owner)
     if cmd == "元資料":
         allow = "--読む許可" in a
         a = [x for x in a if x != "--読む許可"]

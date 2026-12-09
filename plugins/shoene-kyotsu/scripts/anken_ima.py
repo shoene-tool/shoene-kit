@@ -147,9 +147,10 @@ def last_dated(text, now, fallback):
 
 def cases(work):
     out = []
-    for p in sorted(glob.glob(os.path.join(work, "担当", "*", "案件", "*", NOTE))):
+    import basho
+    for p in sorted(basho.notes(work), key=lambda q: os.path.basename(os.path.dirname(q))):
         case = os.path.dirname(p)
-        person = os.path.basename(os.path.dirname(os.path.dirname(case)))
+        person = basho.owner(case) or "－"
         text = read(p)
         d = parse(text)
         d["動いた"] = last_dated(text, datetime.datetime.now(), datetime.datetime.fromtimestamp(os.path.getmtime(p)))

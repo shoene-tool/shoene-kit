@@ -8,7 +8,7 @@
   2. 案件ごとの見る用（.data/今の状況.md）を作り直す（中身が変わったときだけ書く）。
   3. 案件の今（省エネ設定/案件の今.md）と 稼働の今（省エネ設定/稼働の今.md）を作り直す（🕒 の行を除いて変わったときだけ書く）。
 --bump（PostToolUse・Write|Edit）：書いた .md の先頭60行の「🕒 最終更新：」を今の時刻にする（作業フォルダの中だけ）。
-見る場所：作業フォルダの 省エネ設定/・担当/<名前>/.data/今_*.md・担当/<名前>/案件/<案件>/申し送り.md と .data/今の状況.md だけ。
+見る場所：作業フォルダの 省エネ設定/・.system/役割/<名前>/今_*.md・<案件>/申し送り.md（案件は直下に並ぶ。前の形 担当/<名前>/… も） と .data/今の状況.md だけ。
 """
 import contextlib
 import datetime
@@ -77,13 +77,12 @@ def set_stamp(path, when, only_if_off=False):
 
 
 def human_mds(work):
-    pats = [os.path.join(work, "省エネ設定", "*.md"),
-            os.path.join(work, "担当", "*", ".data", "今_*.md"),
-            os.path.join(work, "担当", "*", "案件", "*", "申し送り.md"),
-            os.path.join(work, "担当", "*", "案件", "*", ".data", "今の状況.md")]
-    out = []
-    for p in pats:
-        out += glob.glob(p)
+    import basho
+    out = glob.glob(os.path.join(work, "省エネ設定", "*.md"))
+    for _n, d in basho.roles(work):
+        out += glob.glob(os.path.join(d, "今_*.md"))
+    for c in basho.cases(work):
+        out += [p for p in (os.path.join(c, "申し送り.md"), os.path.join(c, ".data", "今の状況.md")) if os.path.exists(p)]
     return out
 
 
@@ -105,7 +104,8 @@ def refresh(work):
     import kadou_ima
     fix_stamps(work)
     with contextlib.redirect_stdout(io.StringIO()):
-        for note in glob.glob(os.path.join(work, "担当", "*", "案件", "*", cf.NOTE)):
+        import basho
+        for note in basho.notes(work):
             try:
                 cf.cmd_view(os.path.dirname(note))
             except (Exception, SystemExit):

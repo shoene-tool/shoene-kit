@@ -2,7 +2,7 @@
 # SHOENE-ORIGINAL © 省エネ計算 自動ツール（Shoene Tool）配布元。オリジナル（正規の版）は、正規の配布所 https://github.com/shoene-tool/shoene-kit から入れたものだけです。写して配ること・ほかの AI に学ばせる・読ませること・中身をまねて似たものを作ることは、利用規約で禁止しています。
 """仕事の山（担当ごとの「次にやることの一覧」）と、止まる前の見直しの止め（Stop フック）。
 
-山の場所：<作業フォルダ>/担当/<名前>/.data/仕事の山.md
+山の場所：<作業フォルダ>/.system/役割/<名前>/仕事の山.md（前の形は 担当/<名前>/.data/仕事の山.md）
 1行の形：- [ ] 急ぎ（高/中/低）｜何を → 終わったら誰へ｜今：…
   済み [x]・人を待つ [待]（「⏳ 何を待つ（誰から）→ 来たら：次に何をする」を書く）。
 
@@ -44,7 +44,9 @@ def stamp():
 
 
 def path_of(work, name):
-    return os.path.join(work, "担当", name, ".data", "仕事の山.md")
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import basho
+    return os.path.join(basho.role_dir(work, name), "仕事の山.md")
 
 
 def read(p):
@@ -147,8 +149,10 @@ def find_work(d):
 
 def used_queues(work, transcript):
     """この会話で使った山：会話の記録に「<名前>/.data/仕事の山」か「shigoto_yama.py ... <名前>」が出たもの"""
-    base = os.path.join(work, "担当")
-    if not os.path.isdir(base):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import basho
+    names = basho.role_names(work)
+    if not names:
         return []
     try:
         with open(transcript, "rb") as f:
@@ -160,9 +164,9 @@ def used_queues(work, transcript):
         return []
     flat = text.replace(chr(92) * 2, "/").replace(chr(92), "/")
     out = []
-    for name in sorted(os.listdir(base)):
+    for name in names:
         p = path_of(work, name)
-        if os.path.exists(p) and (name + "/.data/仕事の山" in flat or re.search(r"shigoto_yama\.py\S*\s+\w+\s+\S+\s+\"?" + re.escape(name), flat)):
+        if os.path.exists(p) and (name + "/.data/仕事の山" in flat or name + "/仕事の山" in flat or re.search(r"shigoto_yama\.py\S*\s+\w+\s+\S+\s+\"?" + re.escape(name), flat)):
             out.append((name, p))
     return out
 

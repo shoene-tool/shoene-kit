@@ -7,7 +7,7 @@
   3分以内＝🟢 進行中・30分未満＝⏸️ 停止 N分・30分以上＝💤 休止中 N分。
   記載（申し送りの状態）が待ちなのに動いていれば ⚠️ 不一致。
 - 今・次・⏳：会話ごとの申し送りの「👀 今の状況」から1行ずつ（手で書かない）。
-  案件の会話＝その案件フォルダの 申し送り.md。役割の会話＝担当/<名前>/.data/今_<役割>.md（無ければ、作業役はその人のいちばん新しい案件の申し送り.md）。
+  案件の会話＝その案件フォルダの 申し送り.md。役割の会話＝.system/役割/<名前>/今_<役割>.md（無ければ、作業役はその人のいちばん新しい案件の申し送り.md）。
 - 人が見る MD の決まり（短く・1行・時点なし・番号なし・属性なし）に合わせる。
 使い方:
   python -I kadou_ima.py <作業フォルダ>          作り直す（中身が同じなら書かない）
@@ -187,14 +187,16 @@ def frame(text):
 
 
 def newest_note(work, person):
-    notes = glob.glob(os.path.join(work, "担当", person, "案件", "*", "申し送り.md"))
+    import basho
+    notes = [os.path.join(c, "申し送り.md") for c in basho.cases_of(work, person) if os.path.exists(os.path.join(c, "申し送り.md"))]
     return max(notes, key=os.path.getmtime) if notes else None
 
 
 def case_notes(work):
     """案件名（そのまま・番号を外した名）→ 申し送り.md。"""
     out = {}
-    for p in glob.glob(os.path.join(work, "担当", "*", "案件", "*", "申し送り.md")):
+    import basho
+    for p in basho.notes(work):
         n = os.path.basename(os.path.dirname(p))
         out.setdefault(n, p)
         out.setdefault(shown(n), p)
@@ -205,7 +207,8 @@ def info_for(work, title, cases):
     m = ROLE.match(title)
     if m:
         role = "作業役" if "作業役" in m.group(1) else "相談役"
-        p = os.path.join(work, "担当", m.group(2), ".data", f"今_{role}.md")
+        import basho
+        p = os.path.join(basho.role_dir(work, m.group(2)), f"今_{role}.md")
         t = read(p) if os.path.exists(p) else ""
         f = (frame(t) or md_katachi.read_top(t)) if t else None  # 今はひな形の一覧のいちばん上の行（古い形は 👀 の枠）
         if f is None and role == "作業役":

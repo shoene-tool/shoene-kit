@@ -1,9 +1,9 @@
 {
  "plugin": "shoene-kyotsu",
- "version": "1.7.12",
+ "version": "1.7.13",
  "files": {
   ".claude-plugin/icon.png": "945de6037a7510d31afdba4abda88572e77d9ea0dfc146edb0db3bc059324522",
-  ".claude-plugin/plugin.json": "0a2136e328298b1418fca14ffb25f2d2af0363bfef857104f8dfe953fd046ba4",
+  ".claude-plugin/plugin.json": "cdd6fd93a480093f96cb1cdb6cda0bd35c949b06d38703c964702d6364ffb7e5",
   "hooks/hooks.json": "a6e7ddbe9844a808bc8b43939b867373a77b8208b55f46f840161d4e465a7dc0",
   "scripts/anken_daicho.py": "a34bc08b523f201c991d564e83f2688d9be9875ac3fcf4c28df731247abaed9b",
   "scripts/anken_ima.py": "8a0ed89f4936a08634aada11d9f9a4aa8c30574874386e21dca3d29b6dc18b08",
@@ -35,12 +35,13 @@
   "scripts/session_start.py": "e7def880e7a97e6ea167f9af55d13d1cd9bc6d8932b3ef8c2e6aeda37d615096",
   "scripts/shigoto_yama.py": "f8c9da0b8ea5ad5e4e04cbc2195f72f00e13075505c3db99ffc6ac1e87d55080",
   "scripts/uwagaki.py": "763b6f880e7236713c9a05daee2ac90691c68b002805a354fc67140687780509",
-  "skills/dasu-mae-tenken/SKILL.md": "2bf359f1361fa8988a0fa1a02982a020b5bbd5b16b7e463c41ae109a7b1a2bb6",
+  "skills/dasu-mae-tenken/SKILL.md": "19b0697ca636b027b4d071964f2d3be33c838aa8b3eeda05f66af02deab2b692",
   "skills/dasu-mae-tenken/references/確かめる項目.md": "454f97b7d538799424f1cc0f3a48afbf2a46b5f712cc74463cfe79026f78ef1e",
   "skills/dasu-mae-tenken/scripts/atai_check.py": "f782daddf84dce225c0acc2dd7685daffc44b372a891607ff1ee1cac877d23e1",
   "skills/dasu-mae-tenken/scripts/check_kyodo_shukei.py": "61844296890fe1bedcb00e1e394cce792e3b5f636931fc9278350717c16ae950",
   "skills/dasu-mae-tenken/scripts/check_zuban_order.py": "bc408082b3bcd3237bba43f99eb56aab5a6fe1bcb16812384f80d51f299b5aad",
-  "skills/dasu-mae-tenken/scripts/flatten_pdf.py": "9c028701f7bbe6a804dfa2ba910fdf70bfa29bc2a503f93f10df11cdaf98a72e",
+  "skills/dasu-mae-tenken/scripts/flatten_pdf.py": "c5bf4dbdd9a779129b39912179fa4ff25cbede8fb3d841057b3bcdd46fbf8fef",
+  "skills/dasu-mae-tenken/scripts/hyoushi_check.py": "b049c93400f58a604b7c80721a88d6c45fae82a84f4fa7514b2bb101de772672",
   "skills/dasu-mae-tenken/scripts/kakiage_check.py": "68ef2c29226d10b726a5b64cfec9bb55dd93ea47c3f0899f259700dba870954c",
   "skills/dasu-mae-tenken/scripts/kakunin_mitoshi.py": "2e9590ea9633d72835dc16be9407d05f6b1ca0e93c6b58b68a9026d413bfe3d5",
   "skills/dasu-mae-tenken/scripts/no_annot_comments.py": "e86cda5f343465ed0c918bf6d7ff5588038f216b56ffc3315b40f51d2db7daff",
@@ -53,7 +54,7 @@
   "skills/dasu-mae-tenken/scripts/zumen_kuichigai.py": "288f8ddc25789610692e92a484fccbab8cacd09827496da6d867ab09d94ff675",
   "skills/dasu-mae-tenken/scripts/zumen_sabun.py": "74f4f431dd96feadafe1a0304249737ae3d0a5f3db663c3940606ecd4da04fd6",
   "skills/hiroi-zumen/SKILL.md": "7cd6888ff77ac095b13066e67f18121bc9872818880f975d77597d1e0e050cd6",
-  "skills/hiroi-zumen/references/01_拾い図の作り方.md": "18bcf7476656f629f8992990f941ef557129fd749235aab2103449172eef016d",
+  "skills/hiroi-zumen/references/01_拾い図の作り方.md": "c4fb7fd0a2fddeb458edc6e105da3d4d452b171cebe5cbdf74ec3343f9436354",
   "skills/hiroi-zumen/references/02_拾い方の決まりと根拠.md": "e68f69df0c3b2154bea07953abe2e891a2968050eea22c0b1f7430d3c036e6cd",
   "skills/hiroi-zumen/references/03_描き方の型.md": "14390cb9ea9a50d3bc13b6c64e233fd626b94d3acf9609b4cbb6d1d32a9d6554",
   "skills/hiroi-zumen/references/04_新しい案件の通し手順.md": "ac09a97c62418ea8e921aafe5d5ba5cd8dead4c42fb3c95b015b846b2f39aefc",
@@ -62,7 +63,7 @@
   "skills/hiroi-zumen/references/取得記録の型.md": "0a1c3337262c6e867057cfa89c5f7dbe74f5dd5a9475547df1c3f64b7a827ac8",
   "skills/hiroi-zumen/scripts/check_env.py": "a882d4c85e9b2295a0351401842818e7165a4281f4ce34bedecde14166dd5205",
   "skills/hiroi-zumen/scripts/check_hiroi.py": "bee3d6aa5f243481f7b2b13aa309e338e0463142fe2931be26c2015fc25ba749",
-  "skills/hiroi-zumen/scripts/check_hiroi_all.py": "31447928470286ed1809e59684e0289bdeb2171028d92941454a255e85f033ca",
+  "skills/hiroi-zumen/scripts/check_hiroi_all.py": "e08bdb7193896012f219fbdab9a5dcda948a045d58942b961df8e0e10bcee7e6",
   "skills/hiroi-zumen/scripts/check_hiroi_refs.py": "43275a2dfbb299342ff4221454dfacc81dc039b9ac6dad06ddec1a22fc3af123",
   "skills/hiroi-zumen/scripts/check_internal_notes.py": "5d4626efa6d950445349fcba86245247bce890a1fe2192a5502bddf457df8433",
   "skills/hiroi-zumen/scripts/dxf_kyuseki.py": "57027efcf5039d33e874e1e8dae8850a30d7c491d1cbf1e299768299dc555b35",
@@ -118,5 +119,5 @@
   "skills/uketsuke/SKILL.md": "14082b2ab9d1c4389966df5797d54120ad9ec141b0170d56241ac7b4cdb9c279",
   "skills/webpro-sousa/SKILL.md": "09586e71892b8d1a0529d0775e000e1851897fbd80a5904bd14fdcc2ed66f135"
  },
- "sig": "PXFk9Jvw6NqR38GLM9viivLAUhlninmy+ERELEZyA0aHdMkrawmLLyahMJwTa/b4eRv4hT7TbaxwNwJbHypIAw=="
+ "sig": "ntb3pXMybXqWUqrlr9B8PnngeNzP78Mpqpgo6WLCcJO8jzYCshAiWxpqjvIq+/0ZaD1C+SWXJfp2WUqKw85bBg=="
 }

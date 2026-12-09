@@ -4,12 +4,14 @@
 
 使い方：
   python -I check_hiroi_all.py <拾い図.pdf> --base <元図面_グレースケール.pdf> [--base <2つ目>] \
-      [--type 戸建|共同住宅|非住宅|複合|仕様基準併用] [--final] [--no-shukei] [--prev <前の版の拾い図.pdf>] [--allow-pages 12,13] [--hito-pages 2-11] [--png <画像のフォルダ>]
+      [--type 戸建|共同住宅|非住宅|複合|仕様基準併用] [--final] [--no-shukei] [--in-gaihi] [--prev <前の版の拾い図.pdf>] [--allow-pages 12,13] [--hito-pages 2-11] [--png <画像のフォルダ>]
   --base   ：下絵にしたグレースケール版（複数可）。注釈を除いた絵がどれかの頁と同じかを見る。
   --type   ：要る頁の種類を見る（下の REQUIRED）。仕様基準併用＝外皮は仕様基準・一次エネは計算。外皮の面積は拾わないので高さの頁は要らない。
              部位の種類（断熱の仕様）・居室・床面積と開放部分の頁は要る。
   --final  ：最後の形（住宅は末尾に集計表、共同住宅はその後ろに温度差係数判定）も見る。
   --no-shukei：集計表を作らない道（拾う値から計算の入力表を直接作る）。--final でも「集計表が末尾に無い」を見ない。
+  --in-gaihi：集計表と温度差係数判定を拾い図に付けず、外皮計算書（Excel）のシートに入れる形。--final でも末尾の集計表・
+             温度差係数判定の頁を求めない（--no-shukei も含む）。
   --prev   ：前の版。頁の数・大きさが大きく変わっていないか（白紙の頁・フォントの膨らみ）。
   --allow-pages：元図面と合わなくてよい頁（CAD を焼き込んだ頁など）。頁は表紙込みで数える。
   --hito-pages：人が手で作った頁（このツールで描いていない頁。2-11 や 2,3,5 の形・表紙込み）。作者・線の太さ・--kyuseki などの
@@ -57,6 +59,7 @@
   61. 図・式に出てくる部位の番号（屋根①・W1 など）が凡例に無い（NG。99）。
   62・63. 算定式の箱の答えが赤でない（NG）・箱に説明の行（・※ で始まる・台形・経緯・「算定式」だけ）がある（注意。96）。最後に NG と注意の件数をまとめて出す。
   49 は、題名に「天井高」があり平面図の「CH=2500」を拾う頁なら、両矢印が無くても止めない（94 ③）。
+  64. 空欄の札（NG）：中身の無い文字の箱、値の無い「H=」、最後の行が「階高：」で終わる札、「□」「〇〇」「XX」などの仮の字（階高・天井高さなどを書き忘れない）。
 """
 import site as _site  # noqa: E402
 import sys as _sys  # noqa: E402
@@ -1553,6 +1556,33 @@ def _LIM(n):
     return 10 ** 6 if HITO else n
 
 
+BLANK_MARK = re.compile(r"□|〇〇|○○|XX|ｘｘ|＊＊|\?\?|？？")
+BLANK_END = re.compile(r"[=＝]\s*$")
+BLANK_COLON = re.compile(r"(?:高|長さ|寸法|面積).*[:：]\s*$")
+
+
+def blank_label_checks(doc):
+    """64. 空欄の札：中身の無い文字の箱・値の無い「H=」・仮の字（□・〇〇 など）。"""
+    out = []
+    for i, page in enumerate(doc):
+        bad = []
+        for a in page.annots() or []:
+            if a.type[1] != "FreeText":
+                continue
+            c = (a.info.get("content") or "").strip()
+            if not c:
+                bad.append("（中身なし）")
+                continue
+            lines = [x.strip() for x in c.splitlines() if x.strip()]
+            for k, ln in enumerate(lines):
+                if BLANK_MARK.search(ln) or BLANK_END.search(ln) or (k == len(lines) - 1 and BLANK_COLON.search(ln)):
+                    bad.append(ln[:16])
+        if bad:
+            out.append("p%d 64 空欄の札がある（値を書く。階高・天井高さ・入力に使う寸法は図に書く）：%s%s"
+                       % (i + 1, "、".join(bad[:5]), " ほか" if len(bad) > 5 else ""))
+    return out
+
+
 def drop_pages(msgs, pages):
     """頁の番号（表紙込み）が pages の NG・注意を外す。まとめた行（「…: p3 …、頁5 …」）は項目ごとに外す。(残り, 外した数) を返す。
     切り詰めた行（末尾が「ほか」）は、見えない項目がほかの頁かもしれないので、全部外れても行を残す。"""
@@ -1618,6 +1648,7 @@ def main():
     ap.add_argument("--type", choices=list(REQUIRED), default=None)
     ap.add_argument("--final", action="store_true")
     ap.add_argument("--no-shukei", action="store_true")
+    ap.add_argument("--in-gaihi", action="store_true", help="集計表・温度差係数判定は外皮計算書のシートに入れる形（--final でも末尾の頁を求めない）")
     ap.add_argument("--prev")
     ap.add_argument("--allow-pages", default="")
     ap.add_argument("--hito-pages", default="", help="人が手で作った頁（表紙込み。2-11 や 2,3,5）。頁ごとの点検から外し、印に残す")
@@ -1628,6 +1659,8 @@ def main():
                     help="事務所だけの点検の .py（中に tenken(doc, pdf_path, args) を書き、(NG の一覧, 注意の一覧) を返す）。何度でも渡せる")
     ap.add_argument("--png", help="頁の画像を出すフォルダ（目で見る用。%%TEMP%% の下に。案件フォルダには出さない）")
     a = ap.parse_args()
+    if a.in_gaihi:
+        a.no_shukei = True
     ng, warn = [], []
     doc = skip_cover(fitz.open(a.pdf), set_offset=True)
     allow = {int(x) - PAGE_OFFSET for x in a.allow_pages.split(",") if x.strip()}   # --allow-pages は表紙込みの頁
@@ -1689,13 +1722,15 @@ def main():
         if a.final and a.type not in ("非住宅", "仕様基準併用"):
             tail = [t for t in tl if t]
             if a.type in ("共同住宅", "複合"):
-                if not tail or "温度差係数" not in tail[-1]:
+                if not a.in_gaihi and (not tail or "温度差係数" not in tail[-1]):
                     ng.append("共同住宅は末尾に温度差係数判定の頁（05 の集計表）")
                 if not a.no_shukei and not any(("集計表" in t or "算定表" in t) for t in tl[-4:]):
                     ng.append("集計表が拾い図の末尾（温度差係数の前）に無い")
             elif not a.no_shukei and not any(("集計表" in t or "算定表" in t) for t in tl[-3:]):
                 ng.append("集計表が拾い図の末尾に無い（05 の集計表）")
-        if a.final and a.no_shukei:
+        if a.final and a.in_gaihi:
+            warn.append("--in-gaihi：集計表・温度差係数判定は外皮計算書のシートにあるので、拾い図の末尾の頁は見ていない（外皮計算書の側で見る）")
+        elif a.final and a.no_shukei:
             warn.append("--no-shukei：集計表の頁は見ていない（集計表を作らない道。作業記録に理由の1行）")
     else:
         warn.append("--type を渡していないので、要る頁の種類を見ていない")
@@ -1805,6 +1840,8 @@ def main():
     warn += _w96
     # 54〜56. 凡例を方位で分けたら図の中に方位を書かない・ふちのある箱は白地・開口部の頁を作らない（【必須】98・71）
     ng += rule98_checks(doc)
+    # 64. 空欄の札（拾い図に空欄を残さない）
+    ng += blank_label_checks(doc)
     # 60. 屋根・勾配の式の寸法が図の中にあるか（【必須】96。注意）
     warn += slope_dims_check(doc)
     # 33〜42. 相談役の確認項目（【必須】91）

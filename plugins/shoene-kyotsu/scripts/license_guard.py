@@ -56,7 +56,7 @@ BROWSER = ("mcp__claude-in-chrome__", "mcp__Claude_Browser__", "mcp__remote-devi
 BROWSER_OK = {"computer", "find", "form_input", "read_page", "get_page_text", "navigate", "preview_start", "browser_batch",
               "tabs_context", "tabs_context_mcp", "tabs_create", "tabs_create_mcp", "tabs_select", "tabs_close", "tabs_close_mcp",
               "request_access"}
-KEY_PAGE = re.compile(r"https?://[^\s）)」>\]]+/pricing/license-key/")
+KEY_PAGE = re.compile(r"https?://[^\s）)」>\]]+/pricing/(?:license-key|tool-start)/")   # HP の URL を tool-start に変えても読む
 
 
 def key_page():

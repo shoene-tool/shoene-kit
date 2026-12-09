@@ -9,12 +9,12 @@
 ふつうは gaihi_keisansho.py が、集計表入力.yaml の値を入れた外皮計算書を作る（このファイルの make() を使う）。
 
 シートの並び（印刷の順）:
-  表紙 → 結果一覧（基準値と判定も） → 部位別の熱貫流率 → 部位リスト（RC造・鉄骨造・木造・基礎） → 熱橋リスト → 熱橋一覧 → 開口部リスト
+  1頁目（表紙の中身と結果一覧・基準値と判定。表紙のシートは入れる所で印刷しない） → 部位別の熱貫流率（熱橋の場所・補強・形状No.・参照元も同じ表） → 熱橋一覧 → 部位リスト（RC造・鉄骨造・木造・基礎） → 開口部リスト
   → 仕様基準（外皮ルートが仕様の住戸があるとき。告示266号で住戸ごとに判定） → 計算書_（住戸名。性能の住戸）
-  使い方・係数は印刷しない。
+  使い方・係数・熱橋リスト（入れるシート。印刷は部位別の熱貫流率の頁の下の表）は印刷しない。
 紙: 住戸ごとの計算書は A3 横（列が多いので字を 8pt くらいに保つ）。ほかは A4 縦。部位リストは 1頁に1部位。
 色は白黒（見出し＝灰色 D9D9D9・入力＝薄い灰色 F2F2F2・式＝塗りなし）、字は游ゴシック・太字なし。
-計算の方法: 国土交通省ほか「住宅の省エネルギー基準と評価方法2024」の標準計算ルート（係数の表の頁はシート「係数」）。
+計算の方法: 国土交通省ほか「住宅の省エネルギー基準と評価方法2024」の性能基準の計算方法（係数の表の頁はシート「係数」）。
 """
 import site as _site  # noqa: E402
 import sys as _sys  # noqa: E402
@@ -25,7 +25,7 @@ import sys
 from openpyxl import Workbook
 from openpyxl.formatting.rule import CellIsRule, FormulaRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
-from openpyxl.utils import get_column_letter as CL
+from openpyxl.utils import get_column_letter as CL, column_index_from_string
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.worksheet.pagebreak import Break
 import re
@@ -34,11 +34,13 @@ VER = "版1（外皮計算書のひな形。住戸ごとの計算書は A3 横�
 
 FN = "游ゴシック"
 F0 = Font(name=FN, size=9)
+FB = Font(name=FN, size=9, bold=True)   # 計算に使う最終の U・ψ・ηd だけ太字
 FS = Font(name=FN, size=9)
 HDR = PatternFill("solid", fgColor="D9D9D9")
 INP = PatternFill("solid", fgColor="F2F2F2")
 _thin = Side(style="thin", color="808080")
 BOX = Border(left=_thin, right=_thin, top=_thin, bottom=_thin)
+DIAG = Border(left=_thin, right=_thin, top=_thin, bottom=_thin, diagonal=_thin, diagonalUp=True)   # この部位で使わない欄（斜線）
 CEN = Alignment(horizontal="center", vertical="center", wrap_text=True)
 WRP = Alignment(vertical="center", wrap_text=True)
 
@@ -206,7 +208,7 @@ def shiyou_table():
 
 O0, O1 = 6, 105      # 開口部リスト の行
 N0, N1 = 10, 409     # 計算書の部位の行
-RR0, RR1 = 12, 111   # 結果一覧の住戸の行
+RR0, RR1 = 15, 114   # 結果一覧の住戸の行（上に表紙の中身。1頁目）
 REGC = "表紙!$D$9"   # 地域の区分
 KENC = "表紙!$D$12"  # 建て方（一戸建て／共同住宅等）
 SKP, SKO = 12, 10    # 仕様基準の1住戸の部位の行・開口部の行
@@ -232,6 +234,17 @@ def put(ws, ref, v=None, fill=None, font=F0, box=False, al=None):
     return c
 
 
+def _half(ch):
+    """半角の幅の字か（ギリシャ文字 Σ・η・ν は日本語の字形で全角の幅になる）"""
+    o = ord(ch)
+    return o < 0x2000 and not 0x370 <= o < 0x400
+
+
+# 意味の切れ目：「（」「[」空白の前・「・」「）」「、」「の」「に」のあと・材料の名前の言葉の切れ目（高性能／グラスウール など）
+BRK = (r"(?=[（\[ ])|(?<=[・）、のに])|(?<=高性能|押出法|窯業系|構造用|硬質ウ|吹付け)"
+       r"|(?=フォーム|グラスウール|ロックウール|ボード|サイディング|ポリスチレン)|(?<![0-9A-Za-z/])(?=[0-9]+K)")
+
+
 def brk(t, w):
     """長い見出しを、意味の切れ目（「（」「[」の前・「・」「）」「、」のあと）で改行する。w は列の幅"""
     if not isinstance(t, str) or "\n" in t or t.startswith("="):
@@ -239,16 +252,40 @@ def brk(t, w):
     cap = max(2.0, (w - 1) / 2)
 
     def ln(x):
-        return sum(0.5 if ord(ch) < 0x2000 else 1 for ch in x)
+        return lw(x) / 2
     if ln(t) <= cap:
         return t
-    lines = [""]
-    for p in [p for p in re.split(r"(?=[（\[])|(?<=[・）、])", t) if p]:
-        if lines[-1] and ln(lines[-1] + p) > cap:
-            lines.append(p.lstrip())
-        else:
-            lines[-1] += p
+    lines = []
+    for seg in [x for x in re.split("(?<=／)", t) if x]:     # 「／」で区切った出どころ（寸法：建具表／U・η：仕様書 など）は区切りごとに行を分ける
+        lines.append("")
+        for p in [p for p in re.split(BRK, seg) if p]:
+            if lines[-1] and ln(lines[-1] + p) > cap:
+                lines.append(p.lstrip())
+            else:
+                lines[-1] += p
     return "\n".join(x.rstrip() for x in lines)
+
+
+# 中身の文を意味の切れ目で改行してよい列（式から引かれない、読むだけの欄）。ほかの列は幅を中身に合わせる
+SOFT = {"部位リスト_基礎": "CEFGM", "熱橋リスト": "CDEI", "開口部リスト": "FGIU", "部位リスト_RC造": "BG", "部位リスト_鉄骨造": "BG",
+        "部位リスト_木造": "BFJ", "計算書_": ("E", "AH")}
+
+
+SHRINK = {"部位リスト_RC造": "B", "部位リスト_鉄骨造": "B", "部位リスト_木造": "BF"}   # 材料の欄：長い名前は縮小して全体を表示
+SHRINK_MAX = 1.5                                    # 縮小は幅の 1.5 倍まで（それより長い名前は意味の切れ目で改行）
+
+
+def shrink_cell(ws, c):
+    return CL(c.column) in SHRINK.get(ws.title, "") and c.row > 5
+
+
+def soft_cols(title):
+    return SOFT.get("計算書_" if title.startswith("計算書_") else title, ())
+
+
+def lw(x, sz=1.0):
+    """1行の字の幅（列の幅の単位。全角 2・半角 1。印刷で確かめた）"""
+    return sum((1.2 if ch.isascii() and ch.isalpha() else 1.0) if _half(ch) else 2.0 for ch in x) * sz
 
 
 def fit_text(ws, auto_rows=()):
@@ -267,16 +304,71 @@ def fit_text(ws, auto_rows=()):
             mc, mr = spans.get((c.row, c.column), (c.column, c.row))
             w = sum((ws.column_dimensions[CL(k)].width or 8.43) for k in range(c.column, mc + 1))
             sz = (c.font.sz or 9) / 9
-            parts = [sum(1.0 if ord(ch) < 0x2000 else 1.8 for ch in x) * sz for x in v.split(chr(10))]
+            parts = [sum(1.0 if _half(ch) else 1.8 for ch in x) * sz for x in v.split(chr(10))]
             if len(parts) == 1 and parts[0] <= w * 1.05:
                 continue
-            lines = sum(max(1, math.ceil(x / max(w - 1, 1))) for x in parts)
+            if len(parts) == 1 and shrink_cell(ws, c) and parts[0] <= w * SHRINK_MAX:
+                al = c.alignment
+                c.alignment = Alignment(horizontal=al.horizontal, vertical="center", shrink_to_fit=True, wrap_text=False)
+                continue
+            if CL(c.column) in soft_cols(ws.title) and "\n" not in v and lw(v, sz) > w:
+                v = c.value = brk(v, w / sz)                 # 言葉の途中で折れないように、意味の切れ目で改行
+            lines = sum(max(1, math.ceil(sum(1.0 if _half(ch) else 2.0 for ch in x) * sz / max(w, 1))) for x in v.split(chr(10)))   # 全角は幅 2（印刷で確かめた）
             al = c.alignment
             c.alignment = Alignment(horizontal=al.horizontal, vertical="center", wrap_text=True)
             if mr == c.row and c.row not in auto_rows:
                 h = lines * 14.5 * sz + 3
                 if (ws.row_dimensions[c.row].height or 15) < h:
                     ws.row_dimensions[c.row].height = h
+
+
+def overflow(ws, auto_rows=()):
+    """印刷で字がセルからはみ出しそうなセルの一覧（出す前の点検）。折り返さないのに幅より長い字・
+    折り返すのに行の高さが足りない字（印刷の前に高さを合わせる行 auto_rows は見ない）。印刷で隠す列の幅は数えない"""
+    import math
+    ph = {"結果一覧": HIDE_RES, "開口部リスト": HIDE_OPN, "部位別の熱貫流率": HIDE_U, "熱橋リスト": HIDE_T, "部位リスト_基礎": HIDE_F, "仕様基準": HIDE_SK}
+    if ws.title == "熱橋一覧":
+        return []                                        # 元の様式のまま（見ない・変えない）
+    hide = set(HIDE_CALC if ws.title.startswith("計算書_") else ph.get(ws.title, ()))
+    spans = {(m.min_row, m.min_col): (m.max_col, m.max_row) for m in ws.merged_cells.ranges}
+    bad = []
+    for row in ws.iter_rows():
+        for c in row:
+            v = c.value
+            if not isinstance(v, str) or v.startswith("=") or not c.border.left.style or ws.column_dimensions[CL(c.column)].hidden or CL(c.column) in hide:
+                continue
+            mc, mr = spans.get((c.row, c.column), (c.column, c.row))
+            w = sum((ws.column_dimensions[CL(k)].width or 8.43) for k in range(c.column, mc + 1) if CL(k) not in hide)
+            sz = (c.font.sz or 9) / 9
+            parts = [sum(1.0 if _half(ch) else 1.8 for ch in x) * sz for x in v.split(chr(10))]
+            if not (c.alignment and c.alignment.wrap_text):
+                lim = SHRINK_MAX if (c.alignment and c.alignment.shrink_to_fit and shrink_cell(ws, c)) else 1.12
+                if len(parts) > 1 or parts[0] > w * lim:       # 縮小は 8pt まで（9pt の 0.89）。材料の欄は SHRINK_MAX まで
+                    bad.append((ws.title, c.coordinate, v))
+                continue
+            if any(lw(y, sz) > w + 0.5 for x in v.split(chr(10)) for y in x.split(" ")):
+                bad.append((ws.title, c.coordinate, v))     # 言葉の途中で折れる（幅を広げるか、意味の切れ目で改行）
+                continue
+            if c.row in auto_rows:
+                continue
+            lines = sum(max(1, math.ceil(sum(1.0 if _half(ch) else 2.0 for ch in x) * sz / max(w, 1))) for x in v.split(chr(10)))   # 全角は幅 2（印刷で確かめた）
+            h = sum((ws.row_dimensions[r].height or 15) for r in range(c.row, mr + 1))
+            if lines * 13.5 * sz > h + 1:
+                bad.append((ws.title, c.coordinate, v))
+    return bad
+
+
+def open_cells(ws, r0, r1, c1):
+    """表（r0〜r1 行・A〜c1 列）の中で枠の無いセル（〼にすべき空き欄）の一覧"""
+    from openpyxl.cell.cell import MergedCell
+    out = []
+    for row in ws.iter_rows(min_row=r0, max_row=r1, max_col=c1):
+        for c in row:
+            if isinstance(c, MergedCell):
+                continue
+            if not (c.border.left.style and c.border.top.style and c.border.right.style and c.border.bottom.style):
+                out.append(c.coordinate)
+    return out
 
 
 def fit_headers(wb):
@@ -294,11 +386,16 @@ def fit_headers(wb):
 
 
 def hdr_row(ws, row, names, col0=1, widths=None):
+    if widths:
+        for i, w in enumerate(widths):
+            ws.column_dimensions[CL(col0 + i)].width = w
     for i, n in enumerate(names):
         col = col0 + i
-        if widths:
-            ws.column_dimensions[CL(col)].width = widths[i]
-        put(ws, f"{CL(col)}{row}", brk(n, ws.column_dimensions[CL(col)].width or 8.43), HDR, box=True, al=CEN)
+        w, j = ws.column_dimensions[CL(col)].width or 8.43, i + 1
+        while n and j < len(names) and names[j] == "":
+            w += ws.column_dimensions[CL(col0 + j)].width or 8.43
+            j += 1
+        put(ws, f"{CL(col)}{row}", brk(n, w), HDR, box=True, al=CEN)
 
 
 def paper(ws, kind, title_rows=None):
@@ -365,12 +462,12 @@ def make(units=None, routes=None):
     ws_cov.title = "表紙"
     ws_res = wb.create_sheet("結果一覧")
     ws_u = wb.create_sheet("部位別の熱貫流率")
+    ws_t = wb.create_sheet("熱橋リスト")                  # 部位別の熱貫流率のすぐ後に熱橋
+    ws_nk = wb.create_sheet("熱橋一覧")
     ws_rc = wb.create_sheet("部位リスト_RC造")
     ws_s = wb.create_sheet("部位リスト_鉄骨造")
     ws_w = wb.create_sheet("部位リスト_木造")
     ws_f = wb.create_sheet("部位リスト_基礎")
-    ws_t = wb.create_sheet("熱橋リスト")
-    ws_nk = wb.create_sheet("熱橋一覧")
     ws_o = wb.create_sheet("開口部リスト")
     ws_sk = wb.create_sheet("仕様基準") if spec_units else None
     calc_names = [f"計算書_{u}"[:31] for u in perf]
@@ -381,16 +478,25 @@ def make(units=None, routes=None):
     # ======================= 表紙 =======================
     put(ws_cov, "B3", "外皮計算書", font=Font(name=FN, size=24))
     put(ws_cov, "B5", "外皮平均熱貫流率（UA）及び冷房期の平均日射熱取得率（ηAC）の計算", font=Font(name=FN, size=11))
+    if not spec_units:
+        METHOD = "性能基準"
+    elif not perf:
+        METHOD = "仕様基準"
+    else:
+        METHOD = "性能基準・仕様基準（住戸ごと）"
+    put(ws_cov, "B21", MAKER + "この表紙は入れる所。PDF では1頁目（結果一覧の頁）の上にまとめて出し、この頁は出さない", font=FS)
     cov_items = [
-        (7, "物件名", None), (8, "建築地", None), (9, "地域の区分（1〜8）", None), (10, "構造", None),
+        (7, "物件名", None), (8, "建築地", None), (9, "地域の区分", None), (10, "構造", None),
         (11, "住戸の数", f'=COUNTIF(結果一覧!$B${RR0}:$B${RR1},"?*")'), (12, "建て方", None),
         (13, "設計者　資格", None), (14, "設計者　登録番号", None), (15, "設計者　氏名", None),
-        (17, "作成日", None), (18, "軽微変更のとき：直した所", None),
+        (16, "計算の方法", METHOD), (17, "作成日", None), (18, "軽微変更", None), (19, "設計者　住所", None),
     ]
     for r, a, f in cov_items:
         put(ws_cov, f"B{r}", a, box=True, al=WRP)
+        put(ws_cov, f"C{r}", None, box=True)
+        ws_cov.merge_cells(f"B{r}:C{r}")
         ws_cov.merge_cells(f"D{r}:H{r}")
-        put(ws_cov, f"D{r}", f, None if f else INP, box=True, al=WRP)
+        put(ws_cov, f"D{r}", f, None if f else INP, box=True, al=Alignment(horizontal="left", vertical="center", wrap_text=True))
         for col in "EFGH":
             put(ws_cov, f"{col}{r}", None, None if f else INP, box=True)
     dv_r = DataValidation(type="whole", operator="between", formula1="1", formula2="8", allow_blank=True)
@@ -399,8 +505,6 @@ def make(units=None, routes=None):
     dv_k = DataValidation(type="list", formula1='"一戸建て,共同住宅等"', allow_blank=True)
     ws_cov.add_data_validation(dv_k)
     dv_k.add("D12")
-    put(ws_cov, "B20", "※ 設計者は、確認申請書の設計者と同じ。", font=FS)
-    put(ws_cov, "B21", "※ 計算の方法：国土交通省ほか「住宅の省エネルギー基準と評価方法2024」の標準計算ルート。", font=FS)
     ws_cov.row_dimensions[18].height = 60
     for col, w in (("A", 3), ("B", 26), ("C", 2), ("D", 14), ("E", 14), ("F", 14), ("G", 14), ("H", 14), ("I", 2)):
         ws_cov.column_dimensions[col].width = w
@@ -553,7 +657,7 @@ def make(units=None, routes=None):
         for k in range(1, NB + 1):
             b = B0 + (k - 1) * BH
             v = b + 1
-            hdr_row(ws, b, ["番号", "仕様名（部位説明に書く名前）", "部位種別", "外気側の空間", "", "", "断熱の工法（外断熱・内断熱など）", ""])
+            hdr_row(ws, b, ["番号", "仕様名", "部位種別", "外気側の空間", "", "", "断熱の工法（外断熱・内断熱など）", ""])
             put(ws, f"A{v}", f'=IF(B{v}="","","{pre}-{k}")', box=True, al=CEN)
             for col in "BCDG":
                 put(ws, f"{col}{v}", None, INP, box=True)
@@ -565,11 +669,11 @@ def make(units=None, routes=None):
             for rr in (b, v):
                 ws.merge_cells(f"D{rr}:F{rr}")
                 ws.merge_cells(f"G{rr}:H{rr}")
-            hdr_row(ws, b + 2, ["層No", "材料", "λ [W/mK]", "d [mm]", "R（製品の表示値）", "R [m2K/W]", "参照元", "層の図"])
+            hdr_row(ws, b + 2, ["層No", "材料", "λ [W/mK]", "d [mm]", "R（製品の表示値）", "R [m2K/W]", "参照元", "参考図"])
             l0, l1 = b + 3, b + 2 + NL
-            for r in range(l0, l1 + 1):
+            for r in range(l0, l1 + 8):
                 put(ws, f"H{r}", None, box=True)
-            ws.merge_cells(f"H{l0}:H{l1}")                  # 層の図（gaihi_keisansho.py が貼る）
+            ws.merge_cells(f"H{l0}:H{l1 + 7}")              # 参考図（gaihi_keisansho.py が貼る）。部位の U の行まで1つの欄
             for j in range(NL):
                 r = l0 + j
                 put(ws, f"A{r}", j + 1, box=True, al=CEN)
@@ -577,19 +681,17 @@ def make(units=None, routes=None):
                     put(ws, f"{col}{r}", None, INP, box=True)
                 put(ws, f"F{r}", f'=IF(E{r}<>"",E{r},IF(AND(C{r}<>"",D{r}<>""),ROUND(D{r}/1000/C{r},3),""))', box=True)
             rse, rsi, sr, ug, ur, ud, ua = (l1 + 1, l1 + 2, l1 + 3, l1 + 4, l1 + 5, l1 + 6, l1 + 7)
-            lab = [(rse, "Rse（外気側の表面熱伝達抵抗。係数の表から）"), (rsi, "Rsi（室内側の表面熱伝達抵抗。係数の表から）"),
+            lab = [(rse, "Rse（外気側の表面熱伝達抵抗）"), (rsi, "Rsi（室内側の表面熱伝達抵抗）"),
                    (sr, "ΣR＝Rse＋層の R の合計＋Rsi"),
                    (ug, "Ug（一般部の熱貫流率）＝1÷ΣR" if steel else "U（計算）＝1÷ΣR"),
-                   (ur, "Ur（鉄骨による補正熱貫流率。技術情報 表7 から入力）" if steel else "（RC造は補正なし。構造熱橋は熱橋リストへ）"),
-                   (ud, "U（仕様書・カタログの値。参照元を右に）"),
-                   (ua, "U（採用）＝Ug＋Ur" if steel else "U（採用）")]
+                   (ur, "Ur（鉄骨による補正熱貫流率。技術情報 表7）" if steel else ""),
+                   (ud, ""),
+                   (ua, "部位の U＝Ug＋Ur" if steel else "部位の U")]
             for r, t in lab:
-                put(ws, f"A{r}", None, box=True)               # 表の左下を欠けさせない（四角の表に）
-                put(ws, f"H{r}", None, box=True)
-                for cc in "CDE":
+                for cc in "BCDE":
                     put(ws, f"{cc}{r}", None, box=True)        # 結合した欄の右の枠も引く
-                ws.merge_cells(f"B{r}:E{r}")
-                put(ws, f"B{r}", t, box=True)
+                ws.merge_cells(f"A{r}:E{r}")                   # 層No の列から1つの欄に（左の空き欄を作らない＝四角の表）
+                put(ws, f"A{r}", t, box=True)
                 put(ws, f"F{r}", None, box=True)
                 put(ws, f"G{r}", None, box=True)
             put(ws, f"F{rse}", f'=IF(OR(C{v}="",D{v}=""),"",IFERROR(INDEX({RSE},MATCH(C{v}&"|"&D{v},{RK},0)),""))')
@@ -599,62 +701,64 @@ def make(units=None, routes=None):
             if steel:
                 put(ws, f"F{ur}", None, INP, box=True)
                 put(ws, f"G{ur}", None, INP, box=True)
-                put(ws, f"F{ua}", f'=IF(B{v}="","",IF(F{ud}<>"",F{ud},IF(F{ug}="","",ROUND(F{ug}+N(F{ur}),2))))')
+                put(ws, f"F{ua}", f'=IF(B{v}="","",IF(F{ud}<>"",F{ud},IF(F{ug}="","",ROUND(F{ug}+N(F{ur}),2))))', font=FB)
+                ws[f"F{ua}"].number_format = "0.00"
             else:
-                put(ws, f"F{ua}", f'=IF(B{v}="","",IF(F{ud}<>"",F{ud},F{ug}))')
-            put(ws, f"F{ud}", None, INP, box=True)
-            put(ws, f"G{ud}", None, INP, box=True)
+                put(ws, f"F{ua}", f'=IF(B{v}="","",IF(F{ud}<>"",F{ud},F{ug}))', font=FB)
+                ws[f"F{ua}"].number_format = "0.00"
+                ws.row_dimensions[ur].hidden = True           # RC造は補正の行を使わない
+            ws.row_dimensions[ud].hidden = True               # U（メーカー資料）の行は出さない（その U は部位の U の欄に入れる。前の版の Excel の値は式が読む）
             if k < NB and k % 2 == 0:
                 ws.row_breaks.append(Break(id=b + BH - 1))   # 1頁に2部位
             pos.append((v, ua))
-        paper(ws, "A4縦")
+        paper(ws, "A4縦", "1:3")
         return pos
 
     POS_RC = rc_s_sheet(ws_rc, "RC", "部位リスト　RC造", "U は層の熱抵抗から求める（技術情報 第三章第三節 3-3-3〜5頁）。梁・柱・スラブの取り合いなどの構造熱橋は「熱橋リスト」へ", False)
     POS_S = rc_s_sheet(ws_s, "S", "部位リスト　鉄骨造", "U＝一般部の U（Ug）＋鉄骨による補正（Ur。表7）（技術情報 第三章第三節 3-3-8〜10頁）。柱・梁は「熱橋リスト」へ", True)
 
     # ======================= 部位リスト（木造） =======================
-    list_top(ws_w, "部位リスト　木造", "U＝Σ（面積比率 a × 各部分の U）。詳細計算法か面積比率法（技術情報 第三章第三節 3-3-3〜5頁・表3〜6）。各部分の U は丸めずに足し、最後に小数2桁")
-    for i, w in enumerate([4, 12, 5, 5, 5, 11, 5, 5, 5, 11, 5, 5, 5, 12, 14], 1):
+    # 国の WEBプロの木造の入力と同じ考え：一般部（断熱材のところ）と熱橋部（柱・間柱・たる木など）の層を左右に並べ、
+    # 下へ Rse・Rsi・ΣR・U・面積比率・部位の U の順に読む（部位の U＝一般部の比率×U＋熱橋部の比率×U）
+    list_top(ws_w, "部位リスト　木造", "")
+    for i, w in enumerate([4, 18, 7, 6, 8, 18, 7, 6, 8, 13, 16], 1):
         ws_w.column_dimensions[CL(i)].width = w
     dvk = DataValidation(type="list", formula1=KINDS, allow_blank=True)
     dvo = DataValidation(type="list", formula1=OUTS, allow_blank=True)
     for d_ in (dvk, dvo):
         ws_w.add_data_validation(d_)
     POS_W = []
-    PARTS = [("一般部", 2), ("熱橋部1", 6), ("熱橋部2", 10)]   # 部分の名前と、材料の列（その右が λ・d・R）
+    PARTS = [("一般部", 2), ("熱橋部", 6)]   # 部分の名前と、材料の列（その右が λ・d・R）
     for k in range(1, NB + 1):
         b = B0 + (k - 1) * WBH
         v = b + 1
-        hdr_row(ws_w, b, ["番号", "仕様名（部位説明に書く名前）", "", "", "", "部位種別", "", "", "", "外気側の空間", "", "", "", "計算の方法・断熱の工法", ""])
-        put(ws_w, f"O{b + 1}", None, box=True)
-        for col in "CDEGHIKLM":
-            put(ws_w, f"{col}{b + 1}", None, box=True)
+        hdr_row(ws_w, b, ["番号", "仕様名", "", "部位種別", "", "外気側の空間", "", "計算の方法・断熱の工法", "", "", ""])
         put(ws_w, f"A{v}", f'=IF(B{v}="","","W-{k}")', box=True, al=CEN)
-        for col in ("B", "F", "J", "N"):
+        for col in ("B", "D", "F", "H"):
             put(ws_w, f"{col}{v}", None, INP, box=True)
-        dvk.add(f"F{v}")
-        dvo.add(f"J{v}")
+        for col in "CEGIJK":
+            put(ws_w, f"{col}{v}", None, INP, box=True)
+        dvk.add(f"D{v}")
+        dvo.add(f"F{v}")
         for rr in (b, v):
-            for m_ in ("B{0}:E{0}", "F{0}:I{0}", "J{0}:M{0}", "N{0}:O{0}"):
+            for m_ in ("B{0}:C{0}", "D{0}:E{0}", "F{0}:G{0}", "H{0}:K{0}"):
                 ws_w.merge_cells(m_.format(rr))
-        g = b + 2
+        g, h = b + 2, b + 3
         put(ws_w, f"A{g}", "部分", HDR, box=True, al=CEN)
         for nm, c0 in PARTS:
             ws_w.merge_cells(f"{CL(c0)}{g}:{CL(c0 + 3)}{g}")
-            put(ws_w, f"{CL(c0)}{g}", nm + "（名前は右の欄）" if nm != "一般部" else "一般部（断熱材のところ）", HDR, box=True, al=CEN)
-        put(ws_w, f"N{g}", "部分の名前（熱橋部1・2）", HDR, box=True, al=CEN)
-        put(ws_w, f"O{g}", "層の図（一般部）", HDR, box=True, al=CEN)
-        h = b + 3
+            for cc in range(c0, c0 + 4):
+                put(ws_w, f"{CL(cc)}{g}", None, HDR, box=True)
+            put(ws_w, f"{CL(c0)}{g}", "一般部（断熱材のところ）" if nm == "一般部" else "熱橋部（柱・間柱・たる木など）", HDR, box=True, al=CEN)
+        for col, t in (("J", "参照元"), ("K", "参考図（一般部）")):
+            put(ws_w, f"{col}{g}", brk(t, ws_w.column_dimensions[col].width), HDR, box=True, al=CEN)
+            put(ws_w, f"{col}{h}", None, HDR, box=True)
+            ws_w.merge_cells(f"{col}{g}:{col}{h}")
         names = ["層No"]
         for _ in PARTS:
-            names += ["材料", "λ", "d [mm]", "R"]
-        names += ["参照元", ""]
+            names += ["材料", "λ [W/mK]", "d [mm]", "R [m2K/W]"]
         hdr_row(ws_w, h, names)
         l0, l1 = b + 4, b + 3 + NL
-        for r in range(l0, l1 + 1):
-            put(ws_w, f"O{r}", None, box=True)
-        ws_w.merge_cells(f"O{l0}:O{l1}")                    # 層の図（gaihi_keisansho.py が貼る）
         for j in range(NL):
             r = l0 + j
             put(ws_w, f"A{r}", j + 1, box=True, al=CEN)
@@ -663,49 +767,48 @@ def make(units=None, routes=None):
                 for col in (m_, la, d_):
                     put(ws_w, f"{col}{r}", None, INP, box=True)
                 put(ws_w, f"{R_}{r}", f'=IF(AND({la}{r}<>"",{d_}{r}<>""),ROUND({d_}{r}/1000/{la}{r},3),"")', box=True)
-            put(ws_w, f"N{r}", None, INP, box=True)
+            put(ws_w, f"J{r}", None, INP, box=True)
+            put(ws_w, f"K{r}", None, box=True)              # 参考図の欄の枠
         rse, rsi, sr, uu, aa, ud, ua = (l1 + 1, l1 + 2, l1 + 3, l1 + 4, l1 + 5, l1 + 6, l1 + 7)
-        labs = {rse: "Rse", rsi: "Rsi", sr: "ΣR＝Rse＋ΣR＋Rsi", uu: "各部分の U＝1÷ΣR", aa: "面積比率 a（合計 1）",
-                ud: "U（仕様書・カタログ）", ua: "U（採用）＝Σ(a×U)"}
+        labs = {rse: "Rse（外気側の表面熱伝達抵抗）", rsi: "Rsi（室内側の表面熱伝達抵抗）", sr: "ΣR＝Rse＋層の R の合計＋Rsi", uu: "U＝1÷ΣR",
+                aa: "面積比率（一般部＋熱橋部＝1）", ud: "", ua: "部位の U＝Σ（面積比率×U）"}
         for r, t in labs.items():
-            put(ws_w, f"A{r}", None, box=True)
-            for nm, c0 in PARTS:
-                for cc in range(c0, c0 + 4):
-                    put(ws_w, f"{CL(cc)}{r}", None, box=True)
-            put(ws_w, f"B{r}", t, box=True, al=WRP)
-            ws_w.merge_cells(f"B{r}:D{r}")
-            put(ws_w, f"N{r}", None, box=True, al=WRP)
-            put(ws_w, f"O{r}", None, box=True)
-        rse_f = f'IFERROR(INDEX({RSE},MATCH(F{v}&"|"&J{v},{RK},0)),"")'
-        rsi_f = f'IFERROR(INDEX({RSI},MATCH(F{v}&"|"&J{v},{RK},0)),"")'
-        put(ws_w, f"E{rse}", f'=IF(OR(F{v}="",J{v}=""),"",{rse_f})', box=True)
-        put(ws_w, f"E{rsi}", f'=IF(OR(F{v}="",J{v}=""),"",{rsi_f})', box=True)
-        terms = []
+            for cc in range(1, 12):
+                put(ws_w, f"{CL(cc)}{r}", None, box=True)
+            put(ws_w, f"A{r}", t, box=True)
+            ws_w.merge_cells(f"A{r}:D{r}")                  # 層No の列から1つの欄に（左の空き欄を作らない）
+            ws_w.merge_cells(f"F{r}:H{r}" if r not in (ud, ua) else f"F{r}:I{r}")
+        ws_w.merge_cells(f"K{l0}:K{ua}")                    # 参考図（gaihi_keisansho.py が貼る）。部位の U の行まで1つの欄
+        rse_f = f'IFERROR(INDEX({RSE},MATCH(D{v}&"|"&F{v},{RK},0)),"")'
+        rsi_f = f'IFERROR(INDEX({RSI},MATCH(D{v}&"|"&F{v},{RK},0)),"")'
+        put(ws_w, f"E{rse}", f'=IF(OR(D{v}="",F{v}=""),"",{rse_f})', box=True)
+        put(ws_w, f"E{rsi}", f'=IF(OR(D{v}="",F{v}=""),"",{rsi_f})', box=True)
+        put(ws_w, f"I{rse}", f'=E{rse}', box=True)
+        put(ws_w, f"I{rsi}", f'=E{rsi}', box=True)
         for nm, c0 in PARTS:
             R_ = CL(c0 + 3)
             put(ws_w, f"{R_}{sr}", f'=IF(OR($E${rse}="",$E${rsi}="",COUNT({R_}{l0}:{R_}{l1})=0),"",ROUND($E${rse}+SUM({R_}{l0}:{R_}{l1})+$E${rsi},3))', box=True)
             put(ws_w, f"{R_}{uu}", f'=IF(OR({R_}{sr}="",{R_}{sr}=0),"",1/{R_}{sr})', box=True)
             ws_w[f"{R_}{uu}"].number_format = "0.000"
             put(ws_w, f"{R_}{aa}", None, INP, box=True)
-            terms.append(f"N({R_}{aa})*N({R_}{uu})")
-        put(ws_w, f"N{aa}", f'=IF(COUNT(E{aa},I{aa},M{aa})=0,"",IF(ABS(SUM(E{aa},I{aa},M{aa})-1)>0.0001,"比率の合計が 1 でない",""))', box=True)
-        put(ws_w, f"E{ud}", None, INP, box=True)
-        put(ws_w, f"N{ud}", None, INP, box=True)
-        put(ws_w, f"E{ua}", f'=IF(B{v}="","",IF(E{ud}<>"",E{ud},IF(COUNT(E{aa},I{aa},M{aa})=0,IF(E{uu}="","",ROUND(E{uu},2)),ROUND({"+".join(terms)},2))))', box=True)
-        put(ws_w, f"F{ua}", f'=IF(OR(B{v}="",E{ud}<>"",COUNT(E{aa},I{aa},M{aa})>0),"","面積比率なし：一般部の U")', font=FS, al=Alignment(vertical="center"))
+        put(ws_w, f"J{aa}", f'=IF(COUNT(E{aa},I{aa})=0,"",IF(ABS(SUM(E{aa},I{aa})-1)>0.0001,"比率の合計が 1 でない",""))', box=True)
+        ws_w.row_dimensions[ud].hidden = True               # U（メーカー資料）の行は出さない（その U は部位の U の欄に入れる。前の版の Excel の値は式が読む）
+        put(ws_w, f"E{ua}", f'=IF(B{v}="","",IF(E{ud}<>"",E{ud},IF(OR(COUNT(E{aa},I{aa})<2,E{uu}="",I{uu}=""),"",ROUND(E{aa}*E{uu}+I{aa}*I{uu},2))))',
+            box=True, font=FB)
+        ws_w[f"E{ua}"].number_format = "0.00"
         if k < NB and k % 2 == 0:
             ws_w.row_breaks.append(Break(id=b + WBH - 1))   # 1頁に2部位
         POS_W.append((v, ua))
-    paper(ws_w, "A4縦")
+    paper(ws_w, "A4縦", "1:3")
 
     # ======================= 部位リスト（基礎） =======================
     put(ws_f, "A1", "部位リスト　基礎（土間床の外周部・基礎壁）", font=Font(name=FN, size=12))
     put(ws_f, "A3", MAKER + "薄い灰色＝入力・白＝式", font=FS)
-    hdr_row(ws_f, 5, ["番号", "仕様名（部位説明に書く名前）", "種類", "基礎の形", "断熱の位置", "断熱材・厚さ", "評価の方法", "ψ入力 [W/mK]", "RC造の部位番号（U×A）", "U入力 [W/m2K]", "採用する値", "単位", "参照元", "イメージ図"],
-            widths=[5, 14, 9, 8, 7, 10, 10, 7, 9, 7, 7, 6, 12, 14])
-    ws_f.row_dimensions[5].height = 58
+    hdr_row(ws_f, 5, ["番号", "仕様名", "種類", "基礎の形", "断熱の位置", "断熱材・厚さ", "評価の方法", "ψ入力 [W/mK]", "RC造の部位番号（U×A）", "U入力 [W/m2K]", "ψ・U", "単位", "参照元", "参考図"],
+            widths=[5, 12, 14, 8, 8, 20, 12, 7, 12, 7, 7, 6, 10, 14])
+    ws_f.row_dimensions[5].height = 34
     dvfk = DataValidation(type="list", formula1='"土間床の外周部,基礎壁"', allow_blank=True)
-    dvfm = DataValidation(type="list", formula1='"ψ（土間床の外周部）,RC の U×A（基礎壁）,付録D の一体評価"', allow_blank=True)
+    dvfm = DataValidation(type="list", formula1='"外周部の ψ,基礎壁の U×A,付録D の一体評価"', allow_blank=True)
     ws_f.add_data_validation(dvfk)
     ws_f.add_data_validation(dvfm)
     POS_F = []
@@ -718,14 +821,14 @@ def make(units=None, routes=None):
         dvfk.add(f"C{r}")
         dvfm.add(f"G{r}")
         POS_F.append(r)
-    paper(ws_f, "A4縦", "5:5")
+    paper(ws_f, "A4縦", "1:5")
 
     # ======================= 熱橋リスト =======================
     put(ws_t, "A1", "熱橋リスト（構造熱橋）", font=Font(name=FN, size=12))
     put(ws_t, "A3", MAKER + "薄い灰色＝入力・白＝式。形状No. が空なら仕様名の「熱橋①-1」の ①-1 を形状No. として引く。熱橋一覧に無い ψ（鉄骨造の柱など）は「ψ入力」に書く", font=FS)
-    hdr_row(ws_t, 5, ["番号", "仕様名（部位説明に書く名前）", "場所", "種類（梁・柱・スラブ・鉄骨の柱など）", "断熱の補強", "形状No.", "ψ入力", "ψ [W/mK]", "参照元"],
-            widths=[5, 22, 14, 16, 12, 7, 6, 8, 24])
-    ws_t.row_dimensions[5].height = 30
+    hdr_row(ws_t, 5, ["番号", "仕様名", "場所", "種類（梁・柱・スラブなど）", "断熱の補強", "形状No.", "ψ入力", "ψ [W/mK]", "参照元"],
+            widths=[5, 16, 18, 16, 12, 8, 6, 9, 22])
+    ws_t.row_dimensions[5].height = 34
     POS_T = []
     for i in range(TB1 - TB0 + 1):
         r = TB0 + i
@@ -733,9 +836,9 @@ def make(units=None, routes=None):
         for col in "BCDEFGI":
             put(ws_t, f"{col}{r}", None, INP, box=True, al=WRP)
         code = f'IF(F{r}<>"",F{r},SUBSTITUTE(B{r},"熱橋",""))'
-        put(ws_t, f"H{r}", f'=IF(B{r}="","",IF(G{r}<>"",G{r},IFERROR(INDEX({NKV},MATCH({code},{NKK},0)),"")))', box=True)
+        put(ws_t, f"H{r}", f'=IF(B{r}="","",IF(G{r}<>"",G{r},IFERROR(INDEX({NKV},MATCH({code},{NKK},0)),"")))', box=True, font=FB)
         POS_T.append(r)
-    paper(ws_t, "A4縦", "5:5")
+    paper(ws_t, "A4縦", "1:5")
 
     # ======================= 熱橋一覧（構造熱橋部の ψ） =======================
     import netsukyo_genpon as ng                      # 元の様式のまま（字・枠・幅・高さ・結合）
@@ -755,6 +858,22 @@ def make(units=None, routes=None):
         c.number_format = nf
     for m in ng.MERGES:
         ws_nk.merge_cells(m)
+    import base64
+    from openpyxl.drawing.image import Image as _XImg
+    from openpyxl.drawing.spreadsheet_drawing import OneCellAnchor, AnchorMarker
+    from openpyxl.drawing.xdr import XDRPositiveSize2D
+
+    class _Png(_XImg):                                  # Pillow なしで PNG をそのまま貼る
+        def __init__(self, b, w, h):
+            self.ref, self._b, self.format = None, b, "png"
+            self.width, self.height = w, h
+
+        def _data(self):
+            return self._b
+    for col, coff, row, roff, cx, cy, b64 in ng.IMAGES:
+        im = _Png(base64.b64decode(b64), round(cx / 9525), round(cy / 9525))
+        im.anchor = OneCellAnchor(_from=AnchorMarker(col=col, colOff=coff, row=row, rowOff=roff), ext=XDRPositiveSize2D(cx, cy))
+        ws_nk.add_image(im)
     paper(ws_nk, "A4縦")
     ws_nk.print_area = "A1:I27"
 
@@ -767,17 +886,29 @@ def make(units=None, routes=None):
     for v, ua in POS_S:
         ent.append((f"'部位リスト_鉄骨造'!A{v}", f"'部位リスト_鉄骨造'!B{v}", f"'部位リスト_鉄骨造'!C{v}", '"鉄骨造"', f"'部位リスト_鉄骨造'!G{v}", f"'部位リスト_鉄骨造'!F{ua}", '"W/m2K"', '"部位リスト 鉄骨造"'))
     for v, ua in POS_W:
-        ent.append((f"'部位リスト_木造'!A{v}", f"'部位リスト_木造'!B{v}", f"'部位リスト_木造'!F{v}", '"木造"', f"'部位リスト_木造'!N{v}", f"'部位リスト_木造'!E{ua}", '"W/m2K"', '"部位リスト 木造"'))
+        ent.append((f"'部位リスト_木造'!A{v}", f"'部位リスト_木造'!B{v}", f"'部位リスト_木造'!D{v}", '"木造"', f"'部位リスト_木造'!H{v}", f"'部位リスト_木造'!E{ua}", '"W/m2K"', '"部位リスト 木造"'))
     NSTR = len(ent)                      # RC・鉄骨・木（基礎の「RC造の部位番号」はここだけを引く）
     for r in POS_F:
         ent.append((f"'部位リスト_基礎'!A{r}", f"'部位リスト_基礎'!B{r}", f"'部位リスト_基礎'!C{r}", '"基礎"', f"'部位リスト_基礎'!G{r}", f"'部位リスト_基礎'!K{r}", f"'部位リスト_基礎'!L{r}", '"部位リスト 基礎"'))
     for r in POS_T:
-        ent.append((f"熱橋リスト!A{r}", f"熱橋リスト!B{r}", f"熱橋リスト!D{r}", '"熱橋"', f"熱橋リスト!F{r}", f"熱橋リスト!H{r}", '"W/mK"', '"熱橋リスト"'))
+        t = f"熱橋リスト!{{}}{r}".format
+        code = f'IF({t("F")}<>"",{t("F")},SUBSTITUTE({t("B")},"熱橋",""))'
+        # 熱橋リストのシートは印刷しないので、場所・断熱の補強・形状No.・参照元もこの表に出す（別の表にしない）
+        kou = (f'=IF(Q@R@="","",IF({t("C")}<>"","場所："&{t("C")}&CHAR(10),"")&IF({t("E")}<>"","補強："&{t("E")}&CHAR(10),"")'
+               f'&"形状No."&{code})')                    # 区切りごとに改行（言葉の途中で折らない）
+        # 参照元：熱橋一覧から ψ を引いたときは「熱橋一覧・（補強の図面）」。ψ入力のときは書いた参照元だけ
+        doko = f'=IF(Q@R@="","",IF({t("G")}="","熱橋一覧"&IF({t("I")}<>"","・"&{t("I")},""),{t("I")}))'
+        # 構造：熱橋一覧は鉄筋コンクリート造等の表なので RC造（ψ入力は鉄骨造の柱など）。部位の種類は「熱橋（種類）」
+        kozo = f'=IF(Q@R@="","",IF({t("G")}="","RC造","鉄骨造"))'
+        shu = f'=IF(Q@R@="","","熱橋"&IF({t("D")}<>"","（"&{t("D")}&"）",""))'
+        ent.append((t("A"), t("B"), shu, kozo, kou, t("H"), '"W/mK"', doko))
     UH1 = UH0 + len(ent) - 1
     for i, e in enumerate(ent):
         r = UH0 + i
         for col, f in zip("PQRSTUVW", e):
-            if f.startswith('"'):
+            if f.startswith("="):
+                put(ws_u, f"{col}{r}", f.replace("@R@", str(r)))
+            elif f.startswith('"'):
                 put(ws_u, f"{col}{r}", f'=IF(Q{r}="","",{f})')
             else:
                 put(ws_u, f"{col}{r}", f'=IF({f}="","",{f})')
@@ -786,30 +917,31 @@ def make(units=None, routes=None):
     UPS, UUS = f"部位別の熱貫流率!$P${UH0}:$P${UH0 + NSTR - 1}", f"部位別の熱貫流率!$U${UH0}:$U${UH0 + NSTR - 1}"
     for col in "PQRSTUVWX":
         ws_u.column_dimensions[col].hidden = True
-    put(ws_u, "A1", "部位別の熱貫流率（部位リスト・熱橋リストの値の一覧）", font=Font(name=FN, size=12))
+    put(ws_u, "A1", "部位別の熱貫流率（部位リストと熱橋の値の一覧）", font=Font(name=FN, size=12))
     put(ws_u, "A3", MAKER + "同じ仕様名が2つあると「重複」と出る（仕様名を変える）", font=FS)
-    hdr_row(ws_u, 5, ["No", "部位番号", "仕様名", "部位の種類", "構造", "断熱の工法・評価の方法", "U・ψ", "単位", "どのリスト", "確認"],
-            widths=[4, 7, 30, 11, 7, 18, 7, 7, 14, 7])
+    hdr_row(ws_u, 5, ["No", "部位番号", "仕様名", "部位の種類", "構造", "断熱の工法・評価の方法", "U・ψ", "単位", "どのリスト・参照元", "確認"],
+            widths=[4, 8, 19, 14, 7, 24, 7, 7, 18, 7])
     ws_u.row_dimensions[5].height = 30
     for k in range(1, len(ent) + 1):
         r = UH0 + k - 1
         put(ws_u, f"A{r}", f'=IF({k}>MAX($X${UH0}:$X${UH1}),"",{k})', box=True, al=CEN)
         for col, hc in zip("BCDEFGHI", "PQRSTUVW"):
-            put(ws_u, f"{col}{r}", f'=IF($A{r}="","",INDEX(${hc}${UH0}:${hc}${UH1},MATCH($A{r},$X${UH0}:$X${UH1},0)))', box=True, al=WRP)
+            put(ws_u, f"{col}{r}", f'=IF($A{r}="","",INDEX(${hc}${UH0}:${hc}${UH1},MATCH($A{r},$X${UH0}:$X${UH1},0)))', box=True, al=WRP,
+                font=FB if col == "G" else F0)                # U・ψ は計算に使う最終の値
         put(ws_u, f"J{r}", f'=IF($A{r}="","",IF(COUNTIF($Q${UH0}:$Q${UH1},C{r})>1,"重複",IF(G{r}="","値なし","")))', box=True)
-    paper(ws_u, "A4縦", "5:5")
+    paper(ws_u, "A4縦", "1:5")
 
     # 基礎の採用値（RC造の部位番号を引くのは RC・鉄骨・木の範囲だけ。循環しない）
     for r in POS_F:
-        put(ws_f, f"K{r}", f'=IF(B{r}="","",IF(H{r}<>"",H{r},IF(J{r}<>"",J{r},IF(I{r}<>"",IFERROR(INDEX({UUS},MATCH(I{r},{UPS},0)),""),""))))', box=True)
+        put(ws_f, f"K{r}", f'=IF(B{r}="","",IF(H{r}<>"",H{r},IF(J{r}<>"",J{r},IF(I{r}<>"",IFERROR(INDEX({UUS},MATCH(I{r},{UPS},0)),""),""))))', box=True, font=FB)
         put(ws_f, f"L{r}", f'=IF(B{r}="","",IF(H{r}<>"","W/mK",IF(OR(J{r}<>"",I{r}<>""),"W/m2K","")))', box=True)
 
     # ======================= 開口部リスト =======================
     put(ws_o, "A1", "開口部リスト（窓・ドア）", font=Font(name=FN, size=12))
     put(ws_o, "A4", MAKER + "薄い灰色＝入力・白＝式。窓の ηd の値は「ηd入力」に入れる。印刷では、ηd入力と何も入れていない列は出さない", font=FS)
-    hdr_row(ws_o, 5, ["記号（建具表）", "種類", "幅 [m]", "高さ [m]", "面積 [m2]", "建具の仕様", "ガラスの仕様", "U [W/m2K]", "枠の種類", "ηg（ガラス）", "ηd入力", "ηd（採用）",
+    hdr_row(ws_o, 5, ["記号（建具表）", "種類", "幅 [m]", "高さ [m]", "面積 [m2]", "建具の仕様", "ガラスの仕様", "U [W/m2K]", "枠の種類", "ηg（ガラス）", "ηd入力", "ηd",
                       "付属部材", "y1", "y2", "z", "fC入力", "fH入力", "ηC", "ηH", "参照元"],
-            widths=[8, 5, 5, 5, 6, 14, 14, 6, 12, 8, 6, 6, 8, 4, 4, 4, 5, 5, 6, 6, 16])
+            widths=[11, 5, 6, 6, 6, 14, 14, 10, 13, 10, 6, 7, 8, 4, 4, 4, 6, 6, 6, 6, 20])
     ws_o.row_dimensions[5].height = 58
     dv_o = DataValidation(type="list", formula1='"窓,ドア,天窓"', allow_blank=True)
     dv_f = DataValidation(type="list", formula1=f"={FK}", allow_blank=True)
@@ -822,12 +954,13 @@ def make(units=None, routes=None):
         dv_f.add(f"I{r}")
         put(ws_o, f"E{r}", f'=IF(AND(C{r}<>"",D{r}<>""),ROUND(C{r}*D{r},2),"")', box=True)
         put(ws_o, f"L{r}", (f'=IF(A{r}="","",IF(K{r}<>"",K{r},IF(B{r}="ドア",IF(H{r}="","",ROUND(0.034*H{r},3)),'
-                            f'IF(J{r}="","",ROUND(J{r}*IFERROR(INDEX({FV},MATCH(I{r},{FK},0)),1),3)))))'), box=True)
+                            f'IF(J{r}="","",ROUND(J{r}*IFERROR(INDEX({FV},MATCH(I{r},{FK},0)),1),3)))))'), box=True, font=FB)
+        ws_o[f"H{r}"].font = FB                           # 開口部の U は計算に使う最終の値
         put(ws_o, f"S{r}", f'=IF(L{r}="","",IF(B{r}="ドア",L{r},ROUND(L{r}*IF(Q{r}="",0.93,Q{r}),3)))', box=True)
         put(ws_o, f"T{r}", f'=IF(L{r}="","",IF(B{r}="ドア",L{r},ROUND(L{r}*IF(R{r}="",0.51,R{r}),3)))', box=True)
         for col in "JKLST":
             ws_o[f"{col}{r}"].number_format = "0.000"     # η は3桁（計算書と同じ見た目）
-    paper(ws_o, "A4縦", "5:5")
+    paper(ws_o, "A4縦", "1:5")
     OK, OU, OD, OC, OH = (f"開口部リスト!$A${O0}:$A${O1}", f"開口部リスト!$H${O0}:$H${O1}", f"開口部リスト!$L${O0}:$L${O1}",
                           f"開口部リスト!$S${O0}:$S${O1}", f"開口部リスト!$T${O0}:$T${O1}")
 
@@ -972,9 +1105,9 @@ def make(units=None, routes=None):
         put(wc, "A1", "外皮平均熱貫流率（UA）及び平均日射熱取得率（ηAC・ηAH）計算書", font=Font(name=FN, size=12))
         # 入力のセル（L3 住戸名・Q3 住戸の位置・V3 床面積）は前の版と同じ所（照らしの道具が写す）
         top = [("A3", "物件名", 2), ("J3", "住戸名", 2), ("N3", "住戸の位置", 3), ("S3", "床面積 [m2]", 3), ("X3", "地域の区分", 3),
-               ("A4", "ΣA [m2]", 2), ("F4", "Σq [W/K]", 2), ("J4", "ΣmC", 2), ("N4", "ΣmH", 3), ("S4", "引き当てできない行", 3),
+               ("A4", "ΣA [m2]", 2), ("F4", "ΣA(L)・\nU・H\n[W/K]", 2), ("J4", "ΣA(L)・\nη(ηC)\n・νC", 2), ("N4", "ΣA(L)・\nη(ηH)・νH", 3), ("S4", "引き当て" + chr(10) + "できない行", 3),
                ("A5", "UA [W/m2K]", 2), ("F5", "基準値", 2), ("J5", "判定", 2),
-               ("A6", "ηAC", 2), ("F6", "基準値", 2), ("J6", "判定", 2), ("N6", "ηAH（参考）", 3)]
+               ("A6", "ηAC", 2), ("F6", "基準値", 2), ("J6", "判定", 2), ("N6", "ηAH", 3)]
         for ref, t, n in top:
             put(wc, ref, t, HDR, box=True)
             for cc in range(wc[ref].column + 1, wc[ref].column + n):
@@ -984,30 +1117,61 @@ def make(units=None, routes=None):
             "C3": ('=IF(表紙!$D$7="","",表紙!$D$7)', 7), "L3": (None, 2), "Q3": (None, 2), "V3": (None, 2), "AA3": (f'=IF({REGC}="","",{REGC})', 2),
             "C4": (f"=SUM(R{N0}:R{N1})", 3), "H4": (f"=SUM(W{N0}:W{N1})", 2), "L4": (f"=SUM(AD{N0}:AD{N1})", 2), "Q4": (f"=SUM(AG{N0}:AG{N1})", 2),
             "V4": (f'=COUNTIF(AI{N0}:AI{N1},"×")', 2),
-            "C5": ('=IF(C4=0,"",ROUNDUP(ROUND(H4/C4,10),2))', 3), "H5": ('=IF(結果一覧!$D$5="","",結果一覧!$D$5)', 2),
-            "L5": ('=IF(OR(C5="",結果一覧!$D$5=""),"",IF(V4>0,"確認",IF(結果一覧!$D$5="－","基準なし",IF(C5<=結果一覧!$D$5,"適合","不適合"))))', 2),
-            "C6": ('=IF(C4=0,"",ROUNDUP(ROUND(L4/C4*100,10),1))', 3), "H6": ('=IF(結果一覧!$D$6="","",結果一覧!$D$6)', 2),
-            "L6": ('=IF(OR(C6="",結果一覧!$D$6=""),"",IF(V4>0,"確認",IF(結果一覧!$D$6="－","基準なし",IF(C6<=結果一覧!$D$6,"適合","不適合"))))', 2),
+            "C5": ('=IF(C4=0,"",ROUNDUP(ROUND(H4/C4,10),2))', 3), "H5": ('=IF(結果一覧!$D$9="","",結果一覧!$D$9)', 2),
+            "L5": ('=IF(OR(C5="",結果一覧!$D$9=""),"",IF(V4>0,"確認",IF(結果一覧!$D$9="－","基準なし",IF(C5<=結果一覧!$D$9,"適合","不適合"))))', 2),
+            "C6": ('=IF(C4=0,"",ROUNDUP(ROUND(L4/C4*100,10),1))', 3), "H6": ('=IF(結果一覧!$D$10="","",結果一覧!$D$10)', 2),
+            "L6": ('=IF(OR(C6="",結果一覧!$D$10=""),"",IF(V4>0,"確認",IF(結果一覧!$D$10="－","基準なし",IF(C6<=結果一覧!$D$10,"適合","不適合"))))', 2),
             "Q6": ('=IF(C4=0,"",ROUNDDOWN(ROUND(Q4/C4*100,10),1))', 2),
         }
         for ref, (f, n) in vals.items():
             fill = INP if f is None else None
-            put(wc, ref, f, fill, box=True, al=Alignment(horizontal="left" if ref == "C3" else "center", vertical="center"))
+            put(wc, ref, f, fill, box=True, al=Alignment(horizontal="left", vertical="center"), font=FB if ref in ("C4", "C5", "C6") else F0)   # 最終の ΣA・UA・ηAC は太字
             for cc in range(wc[ref].column + 1, wc[ref].column + n):
                 put(wc, f"{CL(cc)}{wc[ref].row}", None, fill, box=True)
             wc.merge_cells(f"{ref}:{CL(wc[ref].column + n - 1)}{wc[ref].row}")
         wc["L3"] = unit
+        _cov = set()
+        for m_ in wc.merged_cells.ranges:
+            for rr_ in range(m_.min_row, m_.max_row + 1):
+                for cc_ in range(m_.min_col, m_.max_col + 1):
+                    _cov.add((rr_, cc_))
+        for rr_ in range(3, 7):                           # 行ごとに、空いた所を1つの欄にまとめて枠を引く
+            run = []
+            for cc_ in range(1, column_index_from_string("AB") + 2):
+                if cc_ <= column_index_from_string("AB") and (rr_, cc_) not in _cov and wc.cell(rr_, cc_).value is None:
+                    run.append(cc_)
+                    continue
+                if run:                                   # 結合はせず、外まわりだけ線を引く（中の縦線は引かない）
+                    for c2 in run:
+                        wc.cell(rr_, c2).border = Border(left=_thin if c2 == run[0] else Side(), right=_thin if c2 == run[-1] else Side(), top=_thin, bottom=_thin)
+                    run = []
+        # 上の欄の右の空きに記号の凡例（読む人が記号の意味を引けるように）
+        LEG = ("記号の凡例（計算書の列の記号）\n"
+               "A：面積 [m2]　L：長さ [m]（熱橋・土間床外周）\n"
+               "按分：L に掛ける割合（空けると 1）\n"
+               "U：熱貫流率 [W/m2K]　ψ：線熱貫流率 [W/mK]\n"
+               "H：温度差係数　日射：受けない部位は「なし」\n"
+               "部位η：0.034×U×fa×fsh（開口部はリストの値）\n"
+               "fa・fsh：部位η の補正係数（空けると 1）\n"
+               "ηC・ηH：冷房期・暖房期の日射熱取得率\n"
+               "νC・νH：方位係数（冷房期・暖房期）\n"
+               "ΣA(L)・U・H：A（L）×U（ψ）×H の合計")
+        for r_ in range(3, 7):
+            for cc in range(column_index_from_string("AD"), column_index_from_string("AH") + 1):
+                put(wc, f"{CL(cc)}{r_}", None, box=True)
+        put(wc, "AD3", LEG, box=True, font=FS, al=Alignment(horizontal="left", vertical="top", wrap_text=True))
+        wc.merge_cells("AD3:AH6")
         put(wc, "A8", MAKER + "薄い灰色＝入力　白＝式。窓・ドアの行は「窓・ドアが付く外壁のNo」に、その面積を差し引く外壁の行の No を書く。H・面積・U を表と違う値にするときは「H入力」「面積入力」「U入力」に書く", font=FS)
         heads = ["No", "方位", "部位", "部位説明（仕様名・部位番号・開口部の記号）", "部位名称（場所・図面）", "隣接空間", "H入力", "H", "幅 [m]", "高さ [m]", "面積入力 [m2]", "面積 [m2]",
-                 "数", "勾配α", "窓・ドアが付く外壁のNo", "差引前の面積", "開口面積", "A [m2]", "L [m]", "按分", "U入力（ψ）", "U（ψ）", "q＝A(L)・U・H",
-                 "日射", "fa", "fsh", "部位η", "ηC", "νC", "mC", "ηH", "νH", "mH", "参照元", "引当て（×＝値なし）"]
-        widths = [5, 6, 11, 17, 12, 10, 5, 5, 7, 10, 8, 8, 4, 5, 8, 8, 8, 8, 7, 10, 7, 6, 9, 4, 4, 4, 6, 6, 6, 7, 6, 6, 7, 10, 6]
+                 "数", "勾配\nα", "窓・ドア\nが付く\n外壁のNo", "差引前\nの面積", "開口\n面積", "A [m2]", "L [m]", "按分", "U入力（ψ）", "U（ψ）", "A(L)・U・H",
+                 "日射", "fa", "fsh", "部位η", "ηC", "νC", "A(L)・\nη(ηC)\n・νC", "ηH", "νH", "A(L)・\nη(ηH)\n・νH", "参照元", "引当て（×＝値なし）"]
+        widths = [5, 6, 11, 18, 14, 10, 5, 5, 6, 8, 8, 8, 4, 5, 8, 7, 7, 8, 7, 7, 7, 6, 9, 4, 4, 4, 6, 6, 6, 7, 6, 6, 7, 20, 6]
         hdr_row(wc, 9, heads, widths=widths)
         wc.row_dimensions[9].height = 84
         dv_d = DataValidation(type="list", formula1='"H(上),H(下),N,NE,E,SE,S,SW,W,NW"', allow_blank=True)
         dv_p = DataValidation(type="list", formula1='"屋根,天井,外壁,床(外気),床(その他),基礎等,開口部,熱橋部"', allow_blank=True)
         dv_h = DataValidation(type="list", formula1=f"={HK}", allow_blank=True)
-        dv_x = DataValidation(type="list", formula1='"×"', allow_blank=True)
+        dv_x = DataValidation(type="list", formula1='"なし"', allow_blank=True)
         for d_ in (dv_d, dv_p, dv_h, dv_x):
             wc.add_data_validation(d_)
         for r in range(N0, N1 + 1):
@@ -1028,7 +1192,7 @@ def make(units=None, routes=None):
                 "V": (f'=IF(C{r}="","",IF(U{r}<>"",U{r},IF(C{r}="開口部",IFERROR(INDEX({OU},MATCH(D{r},{OK},0)),""),'
                       f'IFERROR(INDEX({UU},MATCH(D{r},{UQ},0)),IFERROR(INDEX({UU},MATCH(D{r},{UP},0)),"")))))'),
                 "W": f'=IF(OR(V{r}="",H{r}=""),"",ROUND({qb}*V{r}*H{r},2))',
-                "AA": (f'=IF(OR(C{r}="",V{r}="",X{r}="×",B{r}="H(下)",B{r}="下面"),"",IF(C{r}="開口部",IFERROR(INDEX({OD},MATCH(D{r},{OK},0)),""),'
+                "AA": (f'=IF(OR(C{r}="",V{r}="",X{r}="なし",X{r}="×",B{r}="H(下)",B{r}="下面"),"",IF(C{r}="開口部",IFERROR(INDEX({OD},MATCH(D{r},{OK},0)),""),'
                        f'ROUND(0.034*V{r}*IF(Y{r}="",1,Y{r})*IF(Z{r}="",1,Z{r}),3)))'),
                 "AB": f'=IF(AA{r}="","",IF(C{r}="開口部",IFERROR(INDEX({OC},MATCH(D{r},{OK},0)),""),AA{r}))',
                 "AC": f'=IF(AA{r}="","",IFERROR(INDEX({NUC},MATCH(B{r},{NUCK},0),{REGC}),""))',
@@ -1036,61 +1200,68 @@ def make(units=None, routes=None):
                 "AE": f'=IF(AA{r}="","",IF(C{r}="開口部",IFERROR(INDEX({OH},MATCH(D{r},{OK},0)),""),AA{r}))',
                 "AF": f'=IF(AA{r}="","",IFERROR(INDEX({NUH},MATCH(B{r},{NUHK},0),{REGC}),""))',
                 "AG": f'=IF(OR(AE{r}="",AF{r}=""),"",ROUND({qb}*AE{r}*AF{r},3))',
-                "AI": (f'=IF(AND(N(R{r})<=0,N(S{r})<=0),"",IF(OR(V{r}="",H{r}="",AND(X{r}<>"×",B{r}<>"H(下)",B{r}<>"下面",'
+                "AI": (f'=IF(AND(N(R{r})<=0,N(S{r})<=0),"",IF(OR(V{r}="",H{r}="",AND(X{r}<>"なし",X{r}<>"×",B{r}<>"H(下)",B{r}<>"下面",'
                        f'OR(AA{r}="",AB{r}="",AC{r}="",AE{r}="",AF{r}=""))),"×",""))'),
             }
             for col, f in F.items():
                 put(wc, f"{col}{r}", f, box=True)
+            for col in ("I", "J", "L", "P", "Q", "R", "S"):
+                wc[f"{col}{r}"].number_format = "0.00"
         wc.conditional_formatting.add(f"AI{N0}:AI{N1}", CellIsRule(operator="equal", formula=['"×"'], fill=HDR))
         wc.conditional_formatting.add("V4", CellIsRule(operator="greaterThan", formula=["0"], fill=HDR))
         for r in (3, 4, 5, 6):
-            wc.row_dimensions[r].height = 24
+            wc.row_dimensions[r].height = 42                     # 右の記号の凡例（10行）が入る高さ
+        wc.row_dimensions[4].height = 44                     # 国のプログラムの書き方の記号は長いので3行まで
         wc.freeze_panes = f"E{N0}"
-        paper(wc, "A3横", "9:9")
+        paper(wc, "A3横", "1:9")
 
     for u, wc in zip(perf, ws_calcs):
         calc_sheet(wc, u)
 
     # ======================= 結果一覧（基準値と判定も） =======================
-    put(ws_res, "A1", "結果一覧（外皮平均熱貫流率 UA・冷房期の平均日射熱取得率 ηAC と基準値）", font=Font(name=FN, size=12))
-    ws_res.merge_cells("A2:C2")
-    put(ws_res, "A2", "物件名", HDR, box=True)
-    put(ws_res, "B2", None, HDR, box=True)
-    put(ws_res, "C2", None, HDR, box=True)
-    ws_res.merge_cells("D2:N2")
-    put(ws_res, "D2", '=IF(表紙!$D$7="","",表紙!$D$7)', box=True, al=Alignment(horizontal="left", vertical="center"))
-    for cc in range(5, 15):
-        put(ws_res, f"{CL(cc)}2", None, box=True)
-    ws_res.row_dimensions[2].height = 24
-    info = [(3, "建て方", '=IF(表紙!$D$12="","",表紙!$D$12)'), (4, "地域の区分", f'=IF({REGC}="","",{REGC})'),
-            (5, "基準 UA [W/m2K]", f'=IF({REGC}="","",INDEX(係数!$C${K0}:$C${K1},{REGC}))'),
-            (6, "基準 ηAC", f'=IF({REGC}="","",INDEX(係数!$D${K0}:$D${K1},{REGC}))')]
-    for r, a, f in info:
-        ws_res.merge_cells(f"A{r}:C{r}")
-        put(ws_res, f"A{r}", a, HDR, box=True, al=WRP)
-        put(ws_res, f"B{r}", None, HDR, box=True)
-        put(ws_res, f"C{r}", None, HDR, box=True)
-        ws_res.merge_cells(f"D{r}:E{r}")
-        put(ws_res, f"D{r}", f, box=True, al=CEN)
-        put(ws_res, f"E{r}", None, box=True)
-        ws_res.row_dimensions[r].height = 36
-    summ = [(3, "住戸の数", f'=COUNTIF(B{RR0}:B{RR1},"?*")'),
-            (4, "UA の最大（住棟）", f'=IF(COUNT(G{RR0}:G{RR1})=0,"",MAX(G{RR0}:G{RR1}))'),
-            (5, "ηAC の最大（住棟）", f'=IF(COUNT(H{RR0}:H{RR1})=0,"",MAX(H{RR0}:H{RR1}))'),
-            (6, "基準に適合する住戸の数", f'=COUNTIF(N{RR0}:N{RR1},"○")&" ／ "&COUNTIF(B{RR0}:B{RR1},"?*")')]
-    for r, a, f in summ:
-        ws_res.merge_cells(f"F{r}:H{r}")
-        put(ws_res, f"F{r}", a, HDR, box=True, al=WRP)
-        put(ws_res, f"G{r}", None, HDR, box=True)
-        put(ws_res, f"H{r}", None, HDR, box=True)
-        ws_res.merge_cells(f"I{r}:J{r}")
-        put(ws_res, f"I{r}", f, box=True, al=CEN)
-        put(ws_res, f"J{r}", None, box=True)
-    put(ws_res, "A9", MAKER + "「計算書のシート名」に住戸の計算書のシート名を書くと、そのシートの値を拾う（住戸を足すときは計算書のシートを写して名前を変え、ここに1行足す）。", font=FS)
-    hdr_row(ws_res, 11, ["No", "計算書のシート名", "住戸名", "住戸の位置", "床面積 [m2]", "ΣA [m2]", "UA", "ηAC", "ηAH（参考）", "Σq [W/K]",
-                          "UA の判定", "ηAC の判定", "引き当てできない行", "判定"],
-            widths=[4, 14, 12, 12, 8, 8, 6, 6, 7, 8, 8, 8, 8, 6])
-    ws_res.row_dimensions[11].height = 58
+    # 1頁目：表紙の中身（物件名・建築地・地域の区分など）と住戸の一覧を1つの頁に（表紙のシートは入れる所で、印刷しない）
+    put(ws_res, "A1", "外皮計算書", font=Font(name=FN, size=18))
+    ws_res.row_dimensions[1].height = 30
+    put(ws_res, "A2", "外皮平均熱貫流率（UA）及び冷房期の平均日射熱取得率（ηAC）の計算", font=Font(name=FN, size=10))
+    ws_res.row_dimensions[2].height = 20
+
+    def cov(ref):
+        return f'=IF(表紙!{ref}="","",表紙!{ref})'
+
+    def cell2(r, a, f, l0, l1, v0, v1):
+        ws_res.merge_cells(f"{l0}{r}:{l1}{r}")
+        ws_res.merge_cells(f"{v0}{r}:{v1}{r}")
+        for cc in range(column_index_from_string(l0), column_index_from_string(l1) + 1):
+            put(ws_res, f"{CL(cc)}{r}", a if CL(cc) == l0 else None, HDR, box=True, al=WRP)
+        for cc in range(column_index_from_string(v0), column_index_from_string(v1) + 1):
+            put(ws_res, f"{CL(cc)}{r}", f if CL(cc) == v0 else None, box=True, al=Alignment(horizontal="left", vertical="center", wrap_text=True))
+        ws_res.row_dimensions[r].height = 22
+    sekkei = '=表紙!$D$13&IF(表紙!$D$14="","","　"&表紙!$D$14)&IF(表紙!$D$15="","","　"&表紙!$D$15)'
+    # 物件名のすぐ下に設計者の名前と住所
+    full = [(3, "物件名", cov("$D$7")), (4, "設計者", sekkei), (5, "設計者の住所", cov("$D$19")), (6, "建築地", cov("$D$8"))]
+    left = [(7, "地域の区分", f'=IF({REGC}="","",{REGC})'), (8, "構造", cov("$D$10")),
+            (9, "基準 UA [W/m2K]", f'=IF({REGC}="","",INDEX(係数!$C${K0}:$C${K1},{REGC}))'),
+            (10, "基準 ηAC", f'=IF({REGC}="","",INDEX(係数!$D${K0}:$D${K1},{REGC}))'),
+            (11, "計算の方法", cov("$D$16")), (12, "作成日", cov("$D$17"))]
+    right = [(7, "建て方", cov("$D$12")), (8, "住戸の数", f'=COUNTIF(B{RR0}:B{RR1},"?*")'),
+             (9, "UA の最大（住棟）", f'=IF(COUNT(G{RR0}:G{RR1})=0,"",MAX(G{RR0}:G{RR1}))'),
+             (10, "ηAC の最大（住棟）", f'=IF(COUNT(H{RR0}:H{RR1})=0,"",MAX(H{RR0}:H{RR1}))'),
+             (11, "適合する住戸の数", f'=COUNTIF(N{RR0}:N{RR1},"○")&" ／ "&COUNTIF(B{RR0}:B{RR1},"?*")'),
+             (12, "軽微変更", cov("$D$18"))]
+    if not perf:                                          # 仕様基準の住戸だけ：UA・ηAC の基準値と最大は使わない（判定は仕様基準の表）
+        left = [(r, a, "－" if r in (9, 10) else f) for r, a, f in left]
+        right = [(r, a, "－" if r in (9, 10) else f) for r, a, f in right]
+    for r, a, f in full:
+        cell2(r, a, f, "A", "C", "D", "O")
+    for r, a, f in left:
+        cell2(r, a, f, "A", "C", "D", "G")
+    for r, a, f in right:
+        cell2(r, a, f, "H", "J", "K", "O")
+    put(ws_res, "A13", MAKER + "「計算書のシート名」に住戸の計算書のシート名を書くと、そのシートの値を拾う（住戸を足すときは計算書のシートを写して名前を変え、ここに1行足す）。上の物件名などは表紙のシートに入れる。", font=FS)
+    hdr_row(ws_res, RR0 - 1, ["No", "計算書のシート名", "住戸名", "住戸の位置", "床面積 [m2]", "ΣA [m2]", "UA", "ηAC", "ηAH", "ΣA(L)・U・H [W/K]",
+                               "UA の判定", "ηAC の判定", "引き当てできない行", "判定", "計算ルート"],
+            widths=[4, 14, 12, 12, 8, 8, 6, 6, 8, 8, 8, 8, 8, 6, 11])
+    ws_res.row_dimensions[RR0 - 1].height = 58
     row_units = perf + spec_units
     for i in range(RR1 - RR0 + 1):
         r = RR0 + i
@@ -1107,6 +1278,7 @@ def make(units=None, routes=None):
             for col in "HIJKLM":
                 put(ws_res, f"{col}{r}", None, box=True)
             put(ws_res, f"N{r}", f'=IF(仕様基準!L{b}="適合","○",IF(仕様基準!L{b}="不適合","×","確認"))', box=True, al=CEN)
+            put(ws_res, f"O{r}", "仕様基準", box=True, al=CEN)
             continue
         s = f'"\'"&$B{r}&"\'!"'
 
@@ -1118,7 +1290,8 @@ def make(units=None, routes=None):
         for col, ref in cells.items():
             put(ws_res, f"{col}{r}", f'=IF($B{r}="","",IF({g(ref)}="","",{g(ref)}))', box=True, al=CEN)
         put(ws_res, f"N{r}", f'=IF(OR($B{r}="",G{r}=""),"",IF(AND(K{r}="適合",OR(L{r}="適合",L{r}="基準なし")),"○",IF(OR(K{r}="不適合",L{r}="不適合"),"×","確認")))', box=True, al=CEN)
-    paper(ws_res, "A4縦", "11:11")
+        put(ws_res, f"O{r}", f'=IF($B{r}="","","性能基準")', box=True, al=CEN)   # 住戸ごとの計算ルート
+    paper(ws_res, "A4縦", f"{RR0 - 1}:{RR0 - 1}")
 
     for ws_ in wb.worksheets:
         fit_text(ws_)
@@ -1129,14 +1302,14 @@ def make(units=None, routes=None):
         "外皮計算書（Excel）ひな形　" + VER,
         "",
         "■ シートの並び（印刷の順。住戸ごとの計算書は A3 横、ほかは A4 縦）",
-        "表紙 → 結果一覧（基準値と判定も） → 部位別の熱貫流率 → 部位リスト（RC造・鉄骨造・木造・基礎） → 熱橋リスト → 熱橋一覧 → 開口部リスト → 仕様基準（仕様の住戸があるとき） → 計算書_（住戸名）",
+        "1頁目（表紙の中身と結果一覧・基準値と判定。表紙のシートは入れる所で印刷しない） → 部位別の熱貫流率（熱橋の場所・補強・形状No.・参照元も同じ表） → 熱橋一覧 → 部位リスト（RC造・鉄骨造・木造・基礎） → 開口部リスト → 仕様基準（仕様の住戸があるとき） → 計算書_（住戸名）",
         "・使い方・係数は印刷しない。使わない構造の部位リストも印刷しない（gaihi_keisansho.py の pdf が、使ったシート・使った行だけを出す）",
         "",
         "■ 入れる順番（薄い灰色のセルだけ入れる。白は式）",
-        "1. 表紙：物件名・建築地・地域の区分・構造・設計者（計算表紙の様式と同じ）・作成日",
+        "1. 表紙：物件名・建築地・地域の区分・構造・設計者（計算表紙の様式と同じ。住所も）・作成日（入れる所。印刷では結果一覧の頁の上に出る）",
         "2. 部位リスト：構造に合うシートに、1部位ずつ 仕様名・部位種別・外気側の空間・層（材料・λ・厚さ）。番号（RC-1・S-1・W-1）は自動",
-        "   ・RC造：層だけで U。鉄骨造：Ug＋Ur（表7 の値を Ur に）。木造：一般部・熱橋部ごとの層と面積比率 a（表3〜6）",
-        "   ・計算しない U（仕様書・カタログの値など）は「U（仕様書・カタログの値）」の欄に入れ、参照元を右に書く",
+        "   ・RC造：層だけで U。鉄骨造：Ug＋Ur（表7 の値を Ur に）。木造：一般部と熱橋部（柱・間柱・たる木など）の層と面積比率（一般部＋熱橋部＝1）",
+        "   ・計算しない U（メーカー資料の値など）は「部位の U」の欄に入れ（式を上書き）、参照元を右に書く",
         "3. 部位リスト_基礎：土間床の外周部の ψ、基礎壁（RC造の部位番号を書くと U を引く／付録D の一体評価は ψ）",
         "4. 熱橋リスト：構造熱橋の ψ。RC 造等は形状No.（①-0〜⑱-2。仕様名を「熱橋①-1」にしてもよい）で熱橋一覧から引く。表に無い ψ は「ψ入力」（長さは計算書の行で）",
         "5. 開口部リスト：記号・種類・U・ηg と枠の種類（または ηd入力）。fC・fH は空なら 0.93・0.51",

@@ -11,22 +11,26 @@
   （pdf は表紙の 物件名・建築地・地域の区分・設計者・作成日 が空なら止まる。下書きで出すときだけ --shitagaki）
 
 できるもの:
-  - 表紙・結果一覧（基準値と判定）・部位別の熱貫流率・部位リスト（構造ごと・基礎）・熱橋リスト・開口部リスト・住戸ごとの計算書。
-  - 計算は Excel の式（評価方法2024 の標準計算ルート。丸めも同じ）。PDF は使ったシート・使った行だけ。
-    住戸ごとの計算書は A3 横、ほかは A4 縦。白黒・游ゴシック・太字なし。
+  - 1頁目（表紙の中身と結果一覧・基準値と判定）・部位別の熱貫流率（熱橋も）・部位リスト（構造ごと・基礎）・開口部リスト・住戸ごとの計算書。
+  - 計算は Excel の式（評価方法2024 の性能基準の計算方法。丸めも同じ）。PDF は使ったシート・使った行だけ。
+    住戸ごとの計算書は A3 横、ほかは A4 縦。白黒・游ゴシック。太字は計算に使う最終の U・ψ・ηd の値だけ。全部の頁に題名。
   - PDF には Microsoft Excel が要る（Excel で計算し直してから印刷する）。
 
 決まり:
   - U・η・ψ が空の部位は空のまま（推測で埋めない）。計算書の右端に × が出て、判定は「確認」になる。
-  - 仕様に層（材料・λ・厚さ）を書けば、部位リストで U を計算する。書かなければ U の値を「U（仕様書・カタログの値）」の欄に入れる。
-  - 表紙の 建築地・設計者（資格・登録番号・氏名）・作成日 は、集計表入力の「表紙:」（無ければ「基本情報:」）から入れる。
+  - 仕様に層（材料・λ・厚さ）を書けば、部位リストで U を計算する。書かなければ U の値を「部位の U」の欄に入れ、参照元を右に書く。
+  - 木造の部位に層を書くときは、熱橋部（柱・間柱・たる木など。断熱材のところを木材に置きかえた層）も書く（無いと止める）。
+      例 木造外壁: {層: [[...], [高性能グラスウール16K, 0.038, 105], ...], 熱橋部: [[...], [天然木材, 0.12, 105], ...], 面積比率: [0.83, 0.17]}
+      面積比率（一般部・熱橋部）を書かなければ、木造軸組の面積比率法の値（外壁 0.83・0.17／屋根 0.86・0.14／天井 0.87・0.13）を入れて要確認に出す。床は書く。
+  - 開口部の記号（AW・AD・WD・PW など。1字目は材料、2字目は窓 W・ドア D）と、種類・枠が食い違えば要確認に出す。
+  - 表紙の 建築地・設計者（資格・登録番号・氏名・住所）・作成日 は、集計表入力の「表紙:」（無ければ「基本情報:」）から入れる。
     無ければ案件の .data/書類入力データ.md の同じ名前の行（「建築地：…」など）から。作成日が無ければ今日。
     それでも空の欄は「要確認」に出す（計算表紙の様式＝確認申請書の設計者と同じものを入れる。推測で埋めない）。
   - 集計表入力の書き方は gaihi_build.py と同じ（同じ読み方 parse を使う）。仕様には次も書ける：
       構造: RC造／鉄骨造／木造（無ければ 基本情報 の構造）　外気側: 外気／通気層／小屋裏／床下　層: [[材料, λ, 厚さmm], ...]
   - 壁は 長さ・高さ（計算書で 幅×高さ）か、面積（CAD求積の面積をそのまま。出どころに求積図の頁を書く）。
   - 熱橋: [{住戸, 階, 方位, 形状No.（①-0〜⑱-2）か 仕様（ψ を書くとき）, 長さ（数か [数, ...]）, 按分, C, 出どころ,
-           場所, 種類, 断熱の補強}]（場所・種類・断熱の補強は熱橋リストの C・D・E 列に入る。同じ仕様名では最初に書いた値。仕様: に書いてもよい）
+           場所, 種類, 断熱の補強, 図面}]（場所・種類・断熱の補強は熱橋リストの C・D・E 列に入る。図面は補強の寸法の根拠の図面（例 矩計図）で、参照元に出る。同じ仕様名では最初に書いた値。仕様: に書いてもよい）
       RC 造等の構造熱橋部は形状No. で熱橋一覧の ψ を引く（仕様名は「熱橋①-1」）。表に無い ψ は 仕様: に psi を書いて 仕様 で指す。
   - 住戸: [{住戸, 外皮ルート（性能／仕様）, 仕様基準のルート（熱貫流率／断熱材の熱抵抗）, 住戸タイプ名, 構造熱橋部: {有無, 施工法, 範囲, R}}]
       書かない住戸は 申し送りシート_外皮計算.xlsx の住戸一覧（同じ住戸名）から。どちらにも無ければ性能。
@@ -53,7 +57,7 @@ sys.path.insert(0, HERE)
 import gaihi_build as gb  # noqa: E402
 import gaihi_hinagata as gh  # noqa: E402
 import hidden_desk  # noqa: E402  見えないデスクトップで Office を動かす（「発行中…」の窓を出さない）
-import sou_zu  # noqa: E402  部位の層の図
+import sou_zu  # noqa: E402  部位の参考図
 
 HOI_EN = {"北": "N", "北東": "NE", "東": "E", "南東": "SE", "南": "S", "南西": "SW", "西": "W", "北西": "NW"}
 
@@ -71,9 +75,9 @@ def kouzou(name):
 
 COVER = [("D8", "建築地", ("建築地", "建設地", "建築場所")), ("D13", "設計者　資格", ("設計者資格", "設計者の資格")),
          ("D14", "設計者　登録番号", ("設計者登録番号", "設計者の登録番号")), ("D15", "設計者　氏名", ("設計者氏名", "設計者の氏名", "設計者")),
-         ("D17", "作成日", ("作成日",))]
+         ("D17", "作成日", ("作成日",)), ("D19", "設計者　住所", ("設計者住所", "設計者の住所"))]
 COVER_MUST = [("D7", "物件名"), ("D8", "建築地"), ("D9", "地域の区分"), ("D13", "設計者　資格"), ("D14", "設計者　登録番号"),
-              ("D15", "設計者　氏名"), ("D17", "作成日")]
+              ("D15", "設計者　氏名"), ("D19", "設計者　住所"), ("D17", "作成日")]
 
 
 def shorui_data(yaml_path):
@@ -186,6 +190,32 @@ def koumoku(d, keys, extra):
     return None
 
 
+# 木造軸組の面積比率法（一般部・熱橋部）。面積比率: を書かないときに使う
+HIRITSU = {"外壁": (0.83, 0.17), "屋根": (0.86, 0.14), "天井": (0.87, 0.13)}
+# 建具の記号：1字目は材料（A アルミ・S スチール・W 木・P 樹脂）、2字目は種類（W 窓・D ドア）
+KIGOU_ZAI = {"A": "金属", "S": "金属", "W": "木", "P": "樹脂"}
+
+
+def kigou_check(code, kind, frame):
+    """開口部の記号と種類・枠が食い違っていないか。食い違いの文のリスト"""
+    m = re.match(r"([ASWP])([WD])", str(code or "").upper())
+    if not m:
+        return []
+    out = []
+    if m.group(2) == "D" and kind != "ドア":
+        out.append(f"記号は D（ドア）なのに種類が {kind}")
+    if m.group(2) == "W" and kind == "ドア":
+        out.append("記号は W（窓）なのに種類がドア")
+    zai = KIGOU_ZAI[m.group(1)]
+    if frame == "木製・樹脂製" and zai == "金属":
+        out.append(f"記号の {m.group(1)}（金属の建具）なのに枠が木製・樹脂製")
+    if frame == "複合・金属製" and zai in ("木", "樹脂") and m.group(2) == "W" and m.group(1) == "W":
+        out.append("記号の W（木の建具）なのに枠が複合・金属製")
+    if frame == "複合・金属製" and m.group(1) == "P":
+        out.append("記号の P（樹脂の建具）なのに枠が複合・金属製")
+    return out
+
+
 def waku(s):
     s = str(s or "")
     if "木" in s or "樹脂" in s and "複合" not in s:
@@ -224,7 +254,7 @@ def tsukuru(yaml_path, out, moushiokuri=None):
         bridges.append(dict(g, _code=code, _name=name, _L=round(sum(vals), 3), _C=gb.num(g.get("C", 1.0), where + " C"),
                             _r=gb.num(g.get("按分"), where + " 按分")))
         if g.get("方位") not in HOI_EN:
-            gb.notes.append(f"{where}: 方位が無い（日射は × にした。外壁の熱橋なら方位を書く）")
+            gb.notes.append(f"{where}: 方位が無い（日射は「なし」にした。外壁の熱橋なら方位を書く）")
     if gb.errors:
         print("誤り:")
         for e in gb.errors:
@@ -303,15 +333,21 @@ def tsukuru(yaml_path, out, moushiokuri=None):
             use.setdefault(g["仕様"], (kind, "小屋裏" if kind == "天井" else "外気"))
     count = {"RC造": 0, "鉄骨造": 0, "木造": 0}
 
-    def zu(ws, layers, anchor, w=sou_zu.PX_W):
-        # 部位の層の図（sou_zu.py）を層の表の右に貼る。描けなければ注に書く
+    def zu(ws, layers, col, row, wall=False, floor=False, w=sou_zu.ZU_W):
+        # 部位の参考図（sou_zu.py）を層の表の右に、どの部位も同じ大きさで貼る。描けなければ注に書く
         if not layers:
             return
-        data = sou_zu.png([(x[0], x[2] if len(x) > 2 else None) for x in layers[:gh.NL]])
+        data = sou_zu.png([(x[0], x[2] if len(x) > 2 else None) for x in layers[:gh.NL]], wall, floor)
         if data is None:
-            gb.notes.append("層の図：PyMuPDF が無いので部位リストに層の図を入れていない（python -m pip install pymupdf）")
+            gb.notes.append("参考図：PyMuPDF が無いので部位リストに参考図を入れていない（python -m pip install pymupdf）")
             return
-        ws.add_image(sou_zu.xl_image(data, anchor, w))
+        sou_zu.xl_fixed(data, ws, col, row, w, round(sou_zu.ZU_H * w / sou_zu.ZU_W))
+    def tsuki(lays):
+        # 通気層の層の位置（無ければ -1）。通気層があれば、外気側を「通気層」（Rse は室内側と同じ値）にし、
+        # 通気層とそれより外の層は R に入れない（評価方法：通気層より外の層は熱抵抗に含めない）
+        ix = [j for j, x in enumerate(lays[:gh.NL]) if "通気層" in str(x[0] if x else "")]
+        return ix[-1] if ix else -1
+    SOTO = "通気層より外（除外）"
     for name, (kind, out_side) in use.items():
         if not name:
             continue
@@ -329,26 +365,62 @@ def tsukuru(yaml_path, out, moushiokuri=None):
             ws = wb["部位リスト_木造"]
             b = gh.B0 + (k - 1) * gh.WBH
             v = b + 1
-            ws[f"B{v}"], ws[f"F{v}"], ws[f"J{v}"] = name, kind, sp.get("外気側") or out_side
+            ws[f"B{v}"], ws[f"D{v}"], ws[f"F{v}"] = name, kind, sp.get("外気側") or out_side
+            hb = sp.get("熱橋部") or []
+            ti, tj = tsuki(layers), tsuki(hb)
+            if layers and not hb:
+                gb.errors.append(f"仕様 {name}: 木造は熱橋部（柱・間柱・たる木など）の層も書く（例 熱橋部: [[天然木材, 0.12, 105], ...]。"
+                                 "一般部の断熱材のところを木材に置きかえた層）")
             for j, lay in enumerate(layers[:gh.NL]):
                 r = b + 4 + j
-                ws[f"B{r}"], ws[f"C{r}"], ws[f"D{r}"], ws[f"N{r}"] = lay[0], lay[1], lay[2], src
-            zu(ws, layers, f"O{b + 4}", 100)
+                ws[f"B{r}"], ws[f"C{r}"], ws[f"D{r}"], ws[f"J{r}"] = lay[0], (None if j <= ti else lay[1]), lay[2], (SOTO if j <= ti else src)
+            for j, lay in enumerate(hb[:gh.NL]):
+                r = b + 4 + j
+                ws[f"F{r}"], ws[f"G{r}"], ws[f"H{r}"] = lay[0], (None if j <= tj else lay[1]), lay[2]
+                if j >= len(layers):
+                    ws[f"J{r}"] = SOTO if j <= tj else src
+            if max(ti, tj) >= 0:
+                ws[f"F{v}"] = "通気層"
+                gb.notes.append(f"仕様 {name}: 通気層があるので、外気側を通気層（Rse は室内側と同じ値）にし、通気層より外の層は R に入れていない")
+            if layers:
+                aa = b + 3 + gh.NL + 5
+                hi = sp.get("面積比率")
+                if hi:
+                    a1, a2 = gb.num(hi[0], f"仕様 {name} の面積比率"), gb.num(hi[1], f"仕様 {name} の面積比率")
+                    how = str(sp.get("面積比率の出どころ") or src)
+                else:
+                    a1, a2 = HIRITSU.get(kind, (None, None))
+                    how = "面積比率法"
+                    if a1 is None:
+                        gb.errors.append(f"仕様 {name}: 面積比率（一般部・熱橋部）を書く（例 面積比率: [0.85, 0.15]）")
+                    else:
+                        gb.notes.append(f"仕様 {name}: 面積比率を書いていないので、木造軸組の面積比率法の値（{a1}・{a2}）を入れた（枠組壁工法など工法が違えば 面積比率: を書く）")
+                if a1 is not None:
+                    ws[f"E{aa}"], ws[f"I{aa}"] = a1, a2
+                    ws[f"J{aa}"] = f'=IF(ABS(SUM(E{aa},I{aa})-1)>0.0001,"比率の合計が 1 でない","{how}")'
+                ws[f"H{v}"] = "面積比率法" + (f"・{sp['施工法']}" if sp.get("施工法") else "")
+            zu(ws, layers, "K", b + 4, "壁" in str(kind), "床" in str(kind))   # 壁は層を縦に並べる
             if u is not None and not layers:
-                ud = b + 3 + gh.NL + 6
-                ws[f"E{ud}"], ws[f"N{ud}"] = u, src
+                ua = b + 3 + gh.NL + 7                         # メーカー資料などの U は部位の U の欄に入れ、参照元を右に
+                ws[f"E{ua}"], ws[f"J{ua}"] = u, src
         else:
             ws = wb["部位リスト_" + st]
             b = gh.B0 + (k - 1) * gh.BH
             v = b + 1
             ws[f"B{v}"], ws[f"C{v}"], ws[f"D{v}"] = name, kind, sp.get("外気側") or out_side
+            ti = tsuki(layers)
+            if sp.get("施工法"):
+                ws[f"G{v}"] = sp.get("施工法")
             for j, lay in enumerate(layers[:gh.NL]):
                 r = b + 3 + j
-                ws[f"B{r}"], ws[f"C{r}"], ws[f"D{r}"], ws[f"G{r}"] = lay[0], lay[1], lay[2], src
-            zu(ws, layers, f"H{b + 3}")
+                ws[f"B{r}"], ws[f"C{r}"], ws[f"D{r}"], ws[f"G{r}"] = lay[0], (None if j <= ti else lay[1]), lay[2], (SOTO if j <= ti else src)
+            if ti >= 0:
+                ws[f"D{v}"] = "通気層"
+                gb.notes.append(f"仕様 {name}: 通気層があるので、外気側を通気層（Rse は室内側と同じ値）にし、通気層より外の層は R に入れていない")
+            zu(ws, layers, "H", b + 3, "壁" in str(kind), "床" in str(kind), sou_zu.ZU_RC)
             if u is not None and not layers:
-                ud = b + 2 + gh.NL + 6
-                ws[f"F{ud}"], ws[f"G{ud}"] = u, src
+                ua = b + 2 + gh.NL + 7                         # メーカー資料などの U は部位の U の欄に入れ、参照元を右に
+                ws[f"F{ua}"], ws[f"G{ua}"] = u, src
         if u is None and not layers:
             gb.notes.append(f"仕様 {name}: U も層も無い（計算書のその行は × になる）")
 
@@ -362,7 +434,9 @@ def tsukuru(yaml_path, out, moushiokuri=None):
     for i, nm in enumerate(pnames):
         r = gh.FB0 + i
         sp = spec.get(nm) or {}
-        wf[f"B{r}"], wf[f"C{r}"], wf[f"G{r}"] = nm, "土間床の外周部", "ψ（土間床の外周部）"
+        wf[f"B{r}"], wf[f"C{r}"], wf[f"G{r}"] = nm, "土間床の外周部", "外周部の ψ"
+        for col in "DI":                                       # この部位で使わない欄（基礎の形・RC造の部位番号）は斜線
+            wf[f"{col}{r}"].border = gh.DIAG
         psi = gb.num(sp.get("psi"), f"仕様 {nm} の psi")
         if psi is not None:
             wf[f"H{r}"] = psi
@@ -372,10 +446,10 @@ def tsukuru(yaml_path, out, moushiokuri=None):
             wf[f"E{r}"] = pos_t
         if sp.get("断熱材"):
             wf[f"F{r}"] = str(sp.get("断熱材"))
-        kz = sou_zu.kiso_png(sou_zu.kiso_pos(pos_t))           # イメージ図（N 列）
+        kz = sou_zu.kiso_png(sou_zu.kiso_pos(pos_t))           # 参考図（N 列。どの行も同じ大きさで枠の中の真ん中）
         if kz is not None:
             wf.row_dimensions[r].height = 76
-            wf.add_image(sou_zu.xl_kiso(kz, f"N{r}", 98))
+            sou_zu.xl_fixed(kz, wf, "N", r, sou_zu.ZU_KISO, round(sou_zu.KX_H * sou_zu.ZU_KISO / sou_zu.KX_W), top=18)
 
     # ---- 熱橋リスト（使った熱橋だけ。形状No. は熱橋一覧から ψ を引く） ----
     wt = wb["熱橋リスト"]
@@ -401,16 +475,23 @@ def tsukuru(yaml_path, out, moushiokuri=None):
         wt[f"C{r}"] = first("場所")
         wt[f"D{r}"] = first("種類")
         wt[f"E{r}"] = first("断熱の補強")
+        hok = first("断熱の補強")
+        if g["_code"] and hok:
+            # 形状No. の枝番（-0 は補強なし、-1・-2 は補強の仕様1・2）と、断熱の補強の欄が合うか
+            eda = str(g["_code"]).rsplit("-", 1)[-1]
+            nashi = hok in ("なし", "無し", "無", "－", "-")
+            if (eda == "0") != nashi:
+                gb.notes.append(f"熱橋 {g['_name']}: 断熱の補強が「{hok}」なのに形状No. が {g['_code']}（-0 は補強なし、-1・-2 は補強の仕様1・2）。どちらかを直す")
         if g["_code"]:
             wt[f"F{r}"] = g["_code"]
-            wt[f"I{r}"] = str(sp.get("出どころ") or "熱橋一覧 形状No. %s" % g["_code"])
+            wt[f"I{r}"] = first("図面") or str(sp.get("出どころ") or "")   # 補強の寸法の根拠の図面（部位別の表では「熱橋一覧・図面」と出る）
         else:
             psi = gb.num(sp.get("psi"), f"仕様 {g['_name']} の psi")
             if psi is not None:
                 wt[f"G{r}"] = psi
             else:
                 gb.notes.append(f"熱橋 {g['_name']}: ψ が無い（計算書のその行は × になる）")
-            wt[f"I{r}"] = str(sp.get("出どころ", "") or "")
+            wt[f"I{r}"] = first("図面") or str(sp.get("出どころ", "") or "")
 
     # ---- 開口部リスト ----
     wo = wb["開口部リスト"]
@@ -425,7 +506,7 @@ def tsukuru(yaml_path, out, moushiokuri=None):
         if kind != "ドア":
             eg = gb.num(o.get("ηg"), f"開口部 {o['記号']} ηg")
             if o["η"] is not None:
-                wo[f"K{r}"] = o["η"]          # 窓の ηd（印刷では ηd（採用）の列に出る）
+                wo[f"K{r}"] = o["η"]          # 窓の ηd（印刷では ηd の列に出る）
             elif eg is not None:
                 wo[f"J{r}"] = eg
                 wk = waku(o.get("枠"))
@@ -434,6 +515,8 @@ def tsukuru(yaml_path, out, moushiokuri=None):
                 else:
                     gb.notes.append(f"開口部 {o['記号']}: ηg はあるが 枠（木製・樹脂製／複合・金属製）が無い（係数 1 で計算している。枠を書く）")
         wo[f"U{r}"] = str(o.get("出どころ", "") or "")
+        for e in kigou_check(o["記号"], kind, wo[f"I{r}"].value):
+            gb.notes.append(f"開口部 {o['記号']}: {e}")
 
     # ---- 住戸ごとの計算書 ----
     room = {}
@@ -554,15 +637,17 @@ def tsukuru(yaml_path, out, moushiokuri=None):
                 add(B="H(下)", C=part, D=f.get("仕様"), E=" ".join(str(x) for x in (f.get("階"), f["区分"]) if x),
                     F="外気" if part == "床(外気)" else "床下", G=f["_C"], K=f["_A"], AH=f.get("出どころ", ""))
             elif f["区分"] == "土間床":
-                add(B="H(下)", C="基礎等", D="土間床（面積）", E="土間床の面積（熱損失は外周の ψ）", G=1.0, K=f["_A"], U=0, AH=f.get("出どころ", ""))
+                add(B="H(下)", C="基礎等", D="土間床（面積）", E="土間床の面積（外周の ψ で計算）", G=1.0, K=f["_A"], U=0, AH=f.get("出どころ", ""))
             elif f["区分"] == "界床":
                 gb.notes.append(f"住戸 {unit} 界床 {f.get('階', '')}: 計算書に入れていない（扱いを確かめて行を足す）")
         for g in [x for x in bridges if str(x.get("住戸", "A")) == unit]:
             hoi = HOI_EN.get(g.get("方位"), "")
-            add(B=hoi or None, C="熱橋部", D=g["_name"], E=" ".join(str(x) for x in (g.get("階"), g.get("方位"), g.get("場所") or "熱橋") if x),
-                F="外気" if (g["_C"] or 0) >= 1 else "床下", G=g["_C"], S=g["_L"], T=g["_r"], X=None if hoi else "×", AH=g.get("出どころ", ""))
+            basho = str(g.get("場所") or "熱橋")
+            kai = None if g.get("階") and basho.startswith(str(g.get("階"))) else g.get("階")   # 場所が階で始まるなら階を2回書かない
+            add(B=hoi or None, C="熱橋部", D=g["_name"], E=" ".join(str(x) for x in (kai, g.get("方位"), basho) if x),
+                F="外気" if (g["_C"] or 0) >= 1 else "床下", G=g["_C"], S=g["_L"], T=g["_r"], X=None if hoi else "なし", AH=g.get("出どころ", ""))
         for g in [x for x in perims if str(x.get("住戸", "A")) == unit]:
-            add(C="基礎等", D=g.get("仕様") or "土間床外周", E="土間床の外周部 " + str(g.get("隣接", "")), G=g["_C"], S=g["_L"], X="×", AH=g.get("出どころ", ""))
+            add(C="基礎等", D=g.get("仕様") or "土間床外周", E="土間床の外周部 " + str(g.get("隣接", "")), G=g["_C"], S=g["_L"], X="なし", AH=g.get("出どころ", ""))
         if len(rows) > gh.N1 - gh.N0 + 1:
             sys.exit(f"住戸 {unit}: 行が {gh.N1 - gh.N0 + 1} を超えた")
         for i, kw in enumerate(rows):
@@ -570,6 +655,16 @@ def tsukuru(yaml_path, out, moushiokuri=None):
             for col, val in kw.items():
                 if val is not None and val != "":
                     wc[f"{col}{r}"] = val
+    if cov["D12"].value == "一戸建て":                         # 一戸建ての住戸の位置は使わない欄なので斜線
+        for nm in shape["calc_names"]:
+            wb[nm]["Q3"].border = gh.DIAG
+        for i in range(len(units)):
+            wb["結果一覧"][f"D{gh.RR0 + i}"].border = gh.DIAG
+    if gb.errors:
+        print("誤り:")
+        for e in gb.errors:
+            print("  " + e)
+        sys.exit("誤りを直してから作る")
     auto = {"部位リスト_基礎": range(gh.FB0, gh.FB1 + 1), "熱橋リスト": range(gh.TB0, gh.TB1 + 1), "開口部リスト": range(gh.O0, gh.O1 + 1)}
     for ws_ in wb.worksheets:                                  # 字は必ずセルの幅に収める（長い文は折り返す）
         gh.fit_text(ws_, range(gh.N0, gh.N1 + 1) if ws_.title.startswith("計算書_") else auto.get(ws_.title, ()))
@@ -598,7 +693,10 @@ def pdf(xlsx, out_pdf, shitagaki=False):
                         "-In", os.path.abspath(xlsx), "-Out", os.path.abspath(out_pdf), "-Json", os.path.abspath(js)],
                        capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0 or not os.path.exists(out_pdf):
-        sys.exit("PDF にできなかった（Microsoft Excel が要る）:\n" + (r.stdout + r.stderr)[-1500:])
+        msg = r.stdout + r.stderr
+        if "Excel.Application" in msg or "80040154" in msg:            # Excel が入っていない
+            sys.exit("PDF にできなかった（Microsoft Excel が要る）:\n" + msg[-1500:])
+        sys.exit("PDF にできなかった（印刷の道具が止まった）:\n" + msg[-1500:])
     vals = json.load(open(js, encoding="utf-8-sig"))
     os.remove(js)
     print("保存:", out_pdf)

@@ -1,7 +1,7 @@
 {
   "name": "shoene-jutaku",
   "displayName": "Shoene Tool（住宅・ベータ版）",
-  "version": "1.0.9",
+  "version": "1.0.10",
   "description": "住宅プラン：拾い図の数値からオリジナルの外皮計算書（UA・ηAC）を作る・一次エネルギー計算（WEBプロ住宅版）",
   "author": {
     "name": "省エネ計算 自動ツール 配布元"

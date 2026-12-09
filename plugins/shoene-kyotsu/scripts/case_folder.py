@@ -13,6 +13,8 @@ r"""案件フォルダを決まった形で作る・点検する・前の形か�
   【AI出力】04_イチエネ計算書     住宅：一次エネ計算書（共同住宅は住戸ごとの結果と集計も直下に）
   【AI出力】05_拾い図             拾い図の PDF と集計表の xlsx（CAD\ に DXF）
   【AI出力】06_仕様書             赤枠を付けた仕様書・カタログ
+  【回答記入】<YYMMDD>_<物件名>_質疑回答書_<N>回目.<元の拡張子>
+                                  審査機関の質疑回答書（質疑が来たときだけ。申し送りを兼ね、終わった項目から回答を書く）
   .data\                          作業用（カルテ・作業記録・参照・途中。人は見ない）
 03 は使う道だけ作る（住宅＝外皮、非住宅＝モデル建物法か標準入力法、複合建築物＝両方）。
 各段のフォルダの中は、直下に最新の1つ、前のものは old\<YYMMDD_HHMM>\。
@@ -32,6 +34,13 @@ r"""案件フォルダを決まった形で作る・点検する・前の形か�
         MD ファイルなら先頭の --- の属性（AI 用の控え）を除き、枠があれば枠だけを「<名前>（見る用）.md」に。
         中身が変わらなければ書かない（出し直さない）。長い行・括弧の入れ子は【短く】と出す
   python -I case_folder.py move  <案件フォルダ> [--実行]     前の形（【AI出力】/00_拾い図 など）から移す。--実行 が無ければ見るだけ
+  python -I case_folder.py 質疑 <案件フォルダ> <受け取った質疑回答書>
+        審査機関から来た質疑回答書（Word・Excel・PDF）を、案件フォルダの直下に
+        「【回答記入】<YYMMDD>_<物件名>_質疑回答書_<N>回目」の名前で写す（N は 1 から順に。元のファイルは変えない）。
+        この1つのファイルが申し送りを兼ねる：終わった項目から回答を書き、まだの項目は空のまま（途中で人に代わっても続きが分かる）。
+        元の名前は .data\参照\質疑回答書の元の名前.txt に残す
+  python -I case_folder.py 質疑 <案件フォルダ> --出す <N> <出し先フォルダ>
+        回答を書き終えた N 回目を、審査機関から来たときの元の名前で出し先に写す（出し先に同じ名前があれば止まる）
 
 ショートカットの行き先はパスで受け取る（お客様が決める）。ローカルのドライブ（C:\…）、ネットワークの共有（\\サーバー\…）、
 Google ドライブ（パソコン版の Google ドライブの中。共有ドライブ・共有アイテムも）、Dropbox（…\Dropbox\…）など、
@@ -381,8 +390,15 @@ def cmd_make(case, kind, nonres, link, link_name, work, src=None):
     return rc
 
 
+QA = "【回答記入】"                                                # 案件フォルダ直下の質疑回答書（申し送りを兼ねる）
+QA_RE = re.compile(r"^【回答記入】\d{6}_.+_質疑回答書_(\d+)回目\.[^.]+$")
+QA_NAMES = os.path.join(".data", "参照", "質疑回答書の元の名前.txt")   # 1行に「N<TAB>元の名前」
+
+
 def allowed_root(name):
     if name in (".data", NOTE) or name.lower().endswith((".lnk", ".url")):
+        return True
+    if QA_RE.match(name):
         return True
     return name.startswith(AI) and name[len(AI):] in konkyo.STAGES
 
@@ -737,9 +753,69 @@ def opt(a, key, default=None):
     return default
 
 
+def qa_rows(case):
+    f = os.path.join(case, QA_NAMES)
+    if not os.path.exists(f):
+        return []
+    rows = []
+    for ln in open(f, encoding="utf-8").read().splitlines():
+        if "\t" in ln:
+            n, nm = ln.split("\t", 1)
+            if n.isdigit():
+                rows.append((int(n), nm))
+    return rows
+
+
+def cmd_qa(case, src):
+    """受け取った質疑回答書を、案件フォルダの直下に【回答記入】の名前で写す（申し送りを兼ねる）。"""
+    case = os.path.abspath(case)
+    if not os.path.isdir(case):
+        print(f"案件フォルダがありません：{case}")
+        return 2
+    if not os.path.isfile(src):
+        print(f"質疑回答書がありません：{src}")
+        return 2
+    rows = qa_rows(case)
+    done = [int(m.group(1)) for x in os.listdir(case) for m in [QA_RE.match(x)] if m]
+    n = max([r[0] for r in rows] + done + [0]) + 1
+    ext = os.path.splitext(src)[1]
+    name = f"{QA}{datetime.date.today():%y%m%d}_{shown_name(konkyo.case_name(case))}_質疑回答書_{n}回目{ext}"
+    shutil.copy2(src, os.path.join(case, name))
+    os.makedirs(os.path.dirname(os.path.join(case, QA_NAMES)), exist_ok=True)
+    with open(os.path.join(case, QA_NAMES), "a", encoding="utf-8") as f:
+        f.write(f"{n}\t{os.path.basename(src)}\n")
+    print(f"写した：{name}")
+    print("終わった項目から、このファイルに回答を書く（まだの項目は空のまま。申し送りを兼ねる）。")
+    print(f"出すとき：python -I case_folder.py 質疑 <案件フォルダ> --出す {n} <出し先フォルダ>（審査機関から来た元の名前で写す）")
+    return 0
+
+
+def cmd_qa_out(case, n, dest):
+    """N 回目の質疑回答書を、元の名前で出し先に写す。"""
+    case = os.path.abspath(case)
+    names = dict(qa_rows(case))
+    if n not in names:
+        print(f"{n} 回目の元の名前が記録にありません（{QA_NAMES}）")
+        return 2
+    hit = [x for x in os.listdir(case) for m in [QA_RE.match(x)] if m and int(m.group(1)) == n]
+    if len(hit) != 1:
+        print(f"案件フォルダの直下に {n} 回目の質疑回答書（{QA}…_質疑回答書_{n}回目）が {len(hit)} 個あります（1つにする）")
+        return 2
+    if not os.path.isdir(dest):
+        print(f"出し先のフォルダがありません：{dest}")
+        return 2
+    out = os.path.join(dest, names[n])
+    if os.path.exists(out):
+        print(f"出し先に同じ名前があります（上書きしない）：{out}")
+        return 2
+    shutil.copy2(os.path.join(case, hit[0]), out)
+    print(f"写した：{out}（{hit[0]} を元の名前で）")
+    return 0
+
+
 def main(argv):
     a = list(argv)
-    if len(a) < 2 or a[0] not in ("make", "link", "check", "move", "元資料", "見る用"):
+    if len(a) < 2 or a[0] not in ("make", "link", "check", "move", "元資料", "見る用", "質疑"):
         print(__doc__)
         return 2
     cmd = a.pop(0)
@@ -771,6 +847,15 @@ def main(argv):
         return 0
     if cmd == "check":
         return cmd_check(a[0])
+    if cmd == "質疑":
+        if "--出す" in a:
+            i = a.index("--出す")
+            if len(a) < i + 3 or not a[i + 1].isdigit():
+                raise SystemExit("質疑 <案件フォルダ> --出す <N> <出し先フォルダ>")
+            return cmd_qa_out(a[0], int(a[i + 1]), a[i + 2])
+        if len(a) < 2:
+            raise SystemExit("質疑 <案件フォルダ> <受け取った質疑回答書>")
+        return cmd_qa(a[0], a[1])
     do = "--実行" in a
     a = [x for x in a if x != "--実行"]
     return cmd_move(a[0], do)

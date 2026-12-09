@@ -7,7 +7,7 @@
 
 入れ方：Claude Code の入力欄に、次の枠の中をそのまま貼って送ります（Claude が説明してから入れます）。
 ```
-省エネ計算 自動ツール（Shoene Tool）を、このパソコンの Claude Code に入れてください。私はパソコンに詳しくありません。
+省エネ計算 自動ツール（Shoene Tool）を、このパソコンの Claude Code に入れてください。
 実行する前に毎回、「何をするか」と「なぜ安全か」を、やさしい言葉で1〜2行で先に説明してください。
 1. PowerShell で claude plugin marketplace add shoene-tool/shoene-kit を実行して、配布所を登録する。claude コマンドが見つからないときは、Claude デスクトップアプリの中にある claude.exe を探して使う。
 2. claude plugin install shoene-kyotsu@shoene-kit を実行する（どのプランでも必ず入れる土台）。

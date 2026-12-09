@@ -3,7 +3,10 @@
 """拾いを始める前に、外皮が仕様基準に当てはまるかを自動で判定する（仕様基準の下見）。
 
 仕様基準なら部位の面積の拾いは要らない（外皮は仕様基準の判定書で済む）。だから拾い図を作る前に、まずこれを行う。
-人に「性能か仕様か」を選ばせない。判定の結果でルートを決め、申し送りシート_外皮計算.xlsx の外皮ルートの欄が空なら書き入れる。
+先に依頼の目的と設計図書（確認申請書・設計内容説明書・依頼のメール）でルートの指定を見る。
+  BELS・ZEH・長期優良住宅・低炭素建築物・住宅性能表示（断熱等性能等級5以上）・フラット35 の一部など UA・ηAC の値が要る依頼、または確認申請書・設計内容説明書・依頼のメールで外皮計算書（UA・ηAC）を求めている → 性能基準（下見の結果は参考として申し送りに書くだけ）。
+  設計者が仕様基準と決めている → 仕様基準。この指定は下見の入力の 指定: に書く（わけ・出どころも）。
+指定が何も無いときだけ、判定の結果でルートを決める（人に「性能か仕様か」を選ばせない）。申し送りシート_外皮計算.xlsx の外皮ルートの欄が空なら書き入れる。
 
 使い方:
   python -I shiyou_shitami.py hinagata <案件>        下見の入力 <案件>/.data/仕様基準の下見.yaml の雛形を作る（あれば作らない）
@@ -21,6 +24,7 @@
         種別は 外壁・屋根・天井・床断熱・外気床・土間床外周
   開口部: [{記号: AW1, 種別: 窓, U: 2.33, η: 0.43, 枠: 複合, 出どころ: 建具表 A-12}, {記号: SD1, 種別: ドア, U: 2.33}, {記号: TL1, 天窓: true, ...}]
   住戸: {住戸タイプ名: …, 構造熱橋部: {有無, 施工法, 範囲, R}}（RC 造等のとき）
+  指定: {ルート: 性能／仕様, 仕様基準のルート: 熱貫流率／断熱材の熱抵抗, わけ: BELS の依頼, 出どころ: 依頼のメール 12/9}（指定があるときだけ）
 """
 import site as _site  # noqa: E402
 import sys as _sys  # noqa: E402
@@ -56,6 +60,9 @@ HINAGATA = """# 仕様基準の下見の入力（拾いの前に、仕様書・�
   - {種別: 床断熱, 仕様: 床A}
 開口部:
   - {記号: , 種別: 窓, U: , η: , 枠: , 出どころ: }
+# ルートの指定（先に依頼の目的と確認申請書・設計内容説明書を見る。BELS・ZEH・長期優良・低炭素・性能表示の断熱等級5以上・フラット35 の一部など
+# UA・ηAC の値が要る依頼や、外皮計算書を求められているときは ルート: 性能。指定が無ければ書かない＝下見の結果で決める）
+# 指定: {ルート: 性能, わけ: , 出どころ: }
 """
 
 
@@ -158,12 +165,46 @@ def note(case, text):
     open(p, "w", encoding="utf-8", newline="\n").write(s)
 
 
+def apply_shitei(sh, ref=""):
+    """指定のルートにする（下見の結果は参考）。(ルート, 文)"""
+    fixed = str(sh.get("ルート")).strip()
+    rt = str(sh.get("仕様基準のルート") or "").strip() if fixed == "仕様" else ""
+    why = "・".join(str(x) for x in (sh.get("わけ"), sh.get("出どころ")) if x)
+    text = f"ルートの指定（{why or 'わけが空'}）により外皮は{'性能基準' if fixed == '性能' else '仕様基準'}"
+    if ref:
+        text += f"（参考：下見では {ref.split('→')[0].strip()}）"
+    return (fixed, rt), text
+
+
+def shitei_only(case, d, sh, write):
+    route, text = apply_shitei(sh)
+    out = os.path.join(case, OUT)
+    os.makedirs(out, exist_ok=True)
+    rec = {"日": f"{datetime.datetime.now():%Y-%m-%d %H:%M}", "判定": {}, "外皮ルート": route[0], "仕様基準のルート": route[1], "文": text}
+    json.dump(rec, open(os.path.join(out, "結果.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    print("結論：" + text)
+    note(case, text)
+    if write:
+        done = write_sheet(case, route)
+        if done:
+            print("申し送りシート_外皮計算.xlsx の外皮ルートが空だった住戸に書いた：" + "・".join(done))
+    return rec
+
+
 def hantei(case, write=True, run=None):
     src = os.path.join(case, IN)
     if not os.path.exists(src):
         sys.exit(f"下見の入力が無い：{src}（先に hinagata で作り、仕様書・矩計図・建具表から書く）")
     d = yaml.safe_load(open(src, encoding="utf-8")) or {}
+    sh = d.get("指定") or {}
+    fixed = str(sh.get("ルート") or "").strip()
+    if fixed and fixed not in ("性能", "仕様"):
+        sys.exit("指定: の ルート は 性能 か 仕様")
     pr = problems(d)
+    if pr and fixed:
+        rec = shitei_only(case, d, sh, write)
+        print("（下見の入力が足りないので判定はしていない：" + "・".join(pr) + "）")
+        return rec
     if pr:
         print("入力の足りない所:")
         for x in pr:
@@ -185,6 +226,8 @@ def hantei(case, write=True, run=None):
         vals = gk.pdf(x, os.path.join(out, f"仕様基準_{r}.pdf"), True)
         res[r] = next((v.get("判定", "") for v in vals if v.get("ルート") is not None), "")
     route, text = decide(res)
+    if fixed:
+        route, text = apply_shitei(sh, text)
     rec = {"日": f"{datetime.datetime.now():%Y-%m-%d %H:%M}", "判定": res, "外皮ルート": route[0] if route else "",
            "仕様基準のルート": route[1] if route else "", "文": text}
     json.dump(rec, open(os.path.join(out, "結果.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)

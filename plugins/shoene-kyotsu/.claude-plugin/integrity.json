@@ -57,7 +57,7 @@
   "skills/dasu-mae-tenken/scripts/yomeru_check.py": "4a86bdac3d82cb93f44d7601be9020c96d2e43b08a90c3bc0ea832feb8e58d2b",
   "skills/dasu-mae-tenken/scripts/zumen_kuichigai.py": "288f8ddc25789610692e92a484fccbab8cacd09827496da6d867ab09d94ff675",
   "skills/dasu-mae-tenken/scripts/zumen_sabun.py": "74f4f431dd96feadafe1a0304249737ae3d0a5f3db663c3940606ecd4da04fd6",
-  "skills/hiroi-zumen/SKILL.md": "36c1d4e29c68562eeb2c89b0382c8679770ca71eb1ca91e5d44c6ee2b0d51c79",
+  "skills/hiroi-zumen/SKILL.md": "63f3212a9352c970105c9e02522ba6f29301e6757fa8305b62aa50ee38204e8c",
   "skills/hiroi-zumen/references/01_拾い図の作り方.md": "c4fb7fd0a2fddeb458edc6e105da3d4d452b171cebe5cbdf74ec3343f9436354",
   "skills/hiroi-zumen/references/02_拾い方の決まりと根拠.md": "e68f69df0c3b2154bea07953abe2e891a2968050eea22c0b1f7430d3c036e6cd",
   "skills/hiroi-zumen/references/03_描き方の型.md": "14390cb9ea9a50d3bc13b6c64e233fd626b94d3acf9609b4cbb6d1d32a9d6554",
@@ -97,7 +97,7 @@
   "skills/kousin/SKILL.md": "26d0d1a8e96f85031ff586fadd4bc180c34bff42c23312af680d738cae4594f2",
   "skills/mail-sakusei/SKILL.md": "986c7818ac73bdb51c7cb7fac1c85291ea38dc45dd0703f2d1100632d1177838",
   "skills/shigoto-susumekata/SKILL.md": "f4f7d0984737274e3fec1d92acf26422fdea32559dec1bf029dd54b04ed8f355",
-  "skills/shoene-kihon/SKILL.md": "215de6192e71b40a978203a8c773b539fea4ece0e042332e3555189ecbba3a75",
+  "skills/shoene-kihon/SKILL.md": "3d8359da3766c3fffaf997f6d61fc216b5ed25ee947836336ea0f18d505c2d47",
   "skills/shoene-kihon/references/houki/00_資料の一覧.md": "a7c6369522cf4ef539c4111701bf8326869557941fd8044f81fb6624d564f0d9",
   "skills/shoene-kihon/references/houki/告示第266号.md": "ab78ba68cc35eaf9faee3c3cc46ddf529362c61d8ece4010f6cd561bb76d8ff0",
   "skills/shoene-kihon/references/houki/基準省令.md": "8686c7853166af0daf93320d6a4922706b33b126cd4a905e8e023cce1c2ecff5",
@@ -123,5 +123,5 @@
   "skills/uketsuke/SKILL.md": "5045d48d92c059cd160fe45a978b6ec4011d8fd9b2405660383fa9033f8610d7",
   "skills/webpro-sousa/SKILL.md": "09586e71892b8d1a0529d0775e000e1851897fbd80a5904bd14fdcc2ed66f135"
  },
- "sig": "uSno47OYEd4Ay/ItUcu0qaSUbGB4NuRL3FvjXd6dDAaC0P5XJe+ucR3myBJONm7Ys+yk0nPaVzTNNYoIB3tKCA=="
+ "sig": "+FGezLxKV9/HoQqHqpqoWXuCgJEMFp5RNZawoJRr+zTgkeju5YDLKjr1BCV6wpdH4ci91HglnGqk9QOrd2KUAQ=="
 }

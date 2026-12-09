@@ -212,7 +212,7 @@ def link_label(fmt, case, target):
 
 
 def long_path(p):
-    """8.3 の短い名前（例 RINME_~1）を長い名前にする（ショートカットの行き先と比べるため）。見えなければそのまま。"""
+    """8.3 の短い名前（例 YAMADA~1）を長い名前にする（ショートカットの行き先と比べるため）。見えなければそのまま。"""
     if os.name != "nt" or "~" not in p:
         return p
     try:

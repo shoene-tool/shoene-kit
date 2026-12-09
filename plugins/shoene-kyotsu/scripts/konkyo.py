@@ -429,7 +429,7 @@ def cmd_check(case, work):
 
 
 def case_key(case):
-    # realpath：Windows の短い名前（RINME_~1 など）と長い名前を同じに扱う
+    # realpath：Windows の短い名前（YAMADA~1 など）と長い名前を同じに扱う
     return os.path.normcase(os.path.realpath(case))
 
 

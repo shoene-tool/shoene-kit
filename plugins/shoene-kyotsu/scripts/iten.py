@@ -37,6 +37,13 @@ def plan(work):
         d = os.path.join(old, name, ".data")
         if os.path.isdir(d):
             out.append(("記録", d, os.path.join(work, basho.ROLES, name)))
+    import case_folder as cf
+    for c in basho.cases(work):  # 案件の中の前の形の段フォルダ（【AI出力】/00_拾い図・【格納】… など）
+        try:
+            for a, b in cf.plan_moves(c)[0]:
+                out.append(("段", a, b))
+        except OSError:
+            pass
     return out
 
 
@@ -77,28 +84,56 @@ def prune(d, stop):
         d = os.path.dirname(d)
 
 
+BUSY = "開いているファイル（Excel・PDF など）を閉じ、Dropbox・Google ドライブの同期が終わってから、もう一度「前の案件を移して」と頼んでください"
+
+
 def do(work):
-    msgs = []
+    """移す。1件ずつ行い、移せなかったもの（開いているファイル・同期の途中など）は名前つきで知らせて、ほかは続ける。
+    1件でも残ったら「移した」と記録しない（次の起動でまた聞く）。"""
+    msgs, failed = [], []
     for kind, a, b in plan(work):
-        if kind == "案件":
-            name = basho.owner(a)
-            os.replace(a, b)
-            set_owner(b, name)
-            msgs.append(f"案件：{os.path.relpath(a, work)} → {os.path.basename(b)}（担当 {name}）")
-            prune(os.path.dirname(a), os.path.join(work, basho.OLD))
-        else:
-            left = merge(a, b)
-            msgs.append(f"記録：{os.path.relpath(a, work)} → {os.path.relpath(b, work)}" + (f"（同じ名前の {left} 件は元に残した）" if left else ""))
-            prune(os.path.dirname(a), work)
+        if kind == "段":
+            continue  # 案件を移したあとにまとめて
+        try:
+            if kind == "案件":
+                name = basho.owner(a)
+                os.replace(a, b)
+                set_owner(b, name)
+                msgs.append(f"案件：{os.path.relpath(a, work)} → {os.path.basename(b)}（担当 {name}）")
+                prune(os.path.dirname(a), os.path.join(work, basho.OLD))
+            else:
+                left = merge(a, b)
+                msgs.append(f"記録：{os.path.relpath(a, work)} → {os.path.relpath(b, work)}"
+                            + (f"（同じ名前の {left} 件は元の {os.path.relpath(a, work)} に残した。中を見てお客様が決める）" if left else ""))
+                prune(os.path.dirname(a), work)
+        except OSError:
+            failed.append(os.path.relpath(a, work))
+    import case_folder as cf
+    import contextlib
+    import io
+    for c in basho.cases(work):
+        if cf.plan_moves(c)[0]:
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    cf.cmd_move(c, True)
+                msgs.append(f"段のフォルダ：{os.path.basename(c)} の前の形のフォルダを今の形に移した")
+            except OSError:
+                failed.append(os.path.relpath(c, work) + " の段のフォルダ")
     hide([os.path.join(work, basho.SYSTEM)])
     old = os.path.join(work, basho.OLD)
-    if os.path.isdir(old):
+    if os.path.isdir(old) and not failed:  # 移せなかったものがあれば片付けない（次にもう一度移す）
         for d, _ds, _fs in os.walk(old, topdown=False):  # 空のフォルダだけ下から片付ける
-            if not os.listdir(d):
-                os.rmdir(d)
+            try:
+                if not os.listdir(d):
+                    os.rmdir(d)
+            except OSError:
+                pass
     if os.path.isdir(old):
         msgs.append(f"「{basho.OLD}」フォルダには、ツールが作ったもの以外が残っているので、消さずに残した（中を見てお客様が決める）")
-    record(work, "移した")
+    if failed:
+        msgs.append("移せなかったもの（ほかは移した）：" + "・".join(failed) + "。" + BUSY + "。")
+    else:
+        record(work, "移した")
     return msgs
 
 

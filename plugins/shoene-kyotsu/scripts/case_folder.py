@@ -21,9 +21,12 @@ r"""案件フォルダを決まった形で作る・点検する・前の形か�
 
 使い方:
   python -I case_folder.py make  <案件フォルダ> --種類 住宅|非住宅|複合 [--非住宅 モデル|標準|両方]
-                                 [--元資料 <パス>] [--リンク <パス>] [--リンク名 <名前>] [--作業フォルダ <作業フォルダ>] [--担当 <役割の名前>]
+                                 [--元資料 <パス>] [--リンク <パス>] [--リンク名 <名前>] [--作業フォルダ <作業フォルダ>] [--担当 <役割の名前>] [--納品 <パス>]
         案件フォルダは作業フォルダの直下に置く（<作業フォルダ>/<案件名>。担当者で分けない）。--担当 は申し送り.md の担当の欄に書く役割の名前
         --元資料 は案件を始めるときにお客様に聞く（元の図面・受信資料のフォルダ）。--リンク を省くと、ショートカットも元資料の場所に作る
+        --納品 は案件を始めるときにお客様に聞く（できたもの＝計算書・拾い図などを出すフォルダ）
+  python -I case_folder.py 納品 <案件フォルダ> [<パス>]        納品用フォルダを覚える（パスを省くと見せるだけ）
+  python -I case_folder.py 納品 <案件フォルダ> --出す <ファイル> ...   できたものを納品用フォルダに写す（上書きしない。お客様の「出してよい」のあと）
   python -I case_folder.py link  <案件フォルダ> <パス> [--リンク名 <名前>]
   python -I case_folder.py 元資料 <案件フォルダ> [<パス>] [--読む許可]
         元の資料（受信した図面・仕様書など。オリジナル）のフォルダを案件に覚えさせ、AI が読めるかを確かめる。
@@ -67,6 +70,8 @@ DEFAULT_NAME = "{行き先の名前}"   # ショートカット先のフォル�
 OLD_DEFAULT = "共有_{案件名}"     # 前の既定（環境設定にこのまま書いてあれば、今の既定として扱う）
 NOTE = "申し送り.md"
 SRC_FILE = os.path.join(".data", "参照", "元資料の場所.txt")   # 1行目に元資料のパス（AI が読む所）
+OUT_FILE = os.path.join(".data", "参照", "納品用フォルダ.txt")  # 1行目に納品用フォルダのパス（できたものを出す所）
+OUT_ROW = "納品用フォルダ（できたものを出す場所）"
 READ_EXT = (".pdf", ".jww", ".dxf", ".xlsx", ".xls", ".docx", ".doc", ".jpg", ".png", ".tif", ".tiff")
 NOTE_TEMPLATE = """# 📝 申し送り（{表示名}）
 🕒 最終更新：{時刻}
@@ -106,6 +111,7 @@ AI は、この案件の作業を始めるたびに最初にここを読み、�
 | 期日 |  |
 | 元の資料（受信した図面など）の場所 | {元資料} |
 | ショートカットの行き先 | {リンク} |
+| 納品用フォルダ（できたものを出す場所） | {納品} |
 
 ## 📨 連絡の記録
 
@@ -337,6 +343,52 @@ def set_note_row(case, key, value):
             return
 
 
+def deliver_of(case):
+    try:
+        return open(os.path.join(case, OUT_FILE), encoding="utf-8").readline().strip()
+    except OSError:
+        return ""
+
+
+def cmd_deliver(case, path=""):
+    """納品用フォルダを覚える（path を省くと、覚えている場所を見せるだけ）。"""
+    case = os.path.abspath(case)
+    if path:
+        path = norm_target(path)
+        os.makedirs(os.path.dirname(os.path.join(case, OUT_FILE)), exist_ok=True)
+        open(os.path.join(case, OUT_FILE), "w", encoding="utf-8").write(path + "\n")
+        set_note_row(case, OUT_ROW, path)
+        print(f"納品用フォルダを覚えました：{path}（{kind_of(path)}）" + ("" if os.path.isdir(path) else "　※ 今この PC からは見えません（パスの書き間違い・つながっていない・同期の前）。お客様に確かめてください。"))
+        return 0
+    path = deliver_of(case)
+    if not path:
+        print("納品用フォルダはまだ決まっていません → お客様に「できたもの（計算書・拾い図など）を出すフォルダ」のパスを聞き、case_folder.py 納品 <案件フォルダ> <パス> で覚える。")
+        return 3
+    print(f"納品用フォルダ：{path}（{kind_of(path)}）" + ("" if os.path.isdir(path) else "　※ 今この PC からは見えません"))
+    return 0
+
+
+def cmd_deliver_out(case, files):
+    """できたものを納品用フォルダに写す（上書きしない。同じ名前は _2）。お客様の「出してよい」を得てから。"""
+    case = os.path.abspath(case)
+    dest = deliver_of(case)
+    if not dest:
+        return cmd_deliver(case)
+    if not os.path.isdir(dest):
+        raise SystemExit(f"納品用フォルダが見えません：{dest}（つながっているか・パスが合っているかを確かめる）")
+    for f in files:
+        if not os.path.isfile(f):
+            raise SystemExit(f"ファイルがありません：{f}")
+        base, ext = os.path.splitext(os.path.basename(f))
+        d, i = os.path.join(dest, base + ext), 1
+        while os.path.exists(d):
+            i += 1
+            d = os.path.join(dest, f"{base}_{i}{ext}")
+        shutil.copy2(f, d)
+        print(f"納品用フォルダに写した：{os.path.basename(d)}")
+    return 0
+
+
 def cmd_source(case, path, allow):
     case = os.path.abspath(case)
     if path:
@@ -359,7 +411,7 @@ def cmd_source(case, path, allow):
     return 0 if ok else 1
 
 
-def cmd_make(case, kind, nonres, link, link_name, work, src=None, owner=""):
+def cmd_make(case, kind, nonres, link, link_name, work, src=None, owner="", out=None):
     case = os.path.abspath(case)
     os.makedirs(case, exist_ok=True)
     made = []
@@ -406,14 +458,23 @@ def cmd_make(case, kind, nonres, link, link_name, work, src=None, owner=""):
             print("ショートカット：まだ作っていません（" + why + "）。")
             print("  → お客様に行き先のパスを聞き、python -I case_folder.py link <案件フォルダ> <パス> で作る。")
             rc = rc or 3
+    if out:
+        out = norm_target(out)
+        os.makedirs(os.path.join(case, ".data", "参照"), exist_ok=True)
+        open(os.path.join(case, OUT_FILE), "w", encoding="utf-8").write(out + "\n")
+        print(f"納品用フォルダ：{out}（{kind_of(out)}）" + ("" if os.path.isdir(out) else "　※ 今この PC からは見えません。お客様に確かめてください"))
+    else:
+        print("納品用フォルダ：まだ（お客様に「できたものを出すフォルダ」のパスを聞き、case_folder.py 納品 で覚える）")
     note = os.path.join(case, NOTE)
     if os.path.exists(note):
         print(f"{NOTE}：もうあります（そのまま）")
+        if out:
+            set_note_row(case, OUT_ROW, out)
     else:
         nr = {"モデル": "モデル建物法", "標準": "標準入力法", "両方": "モデル建物法・標準入力法"}[nonres]
         label = {"住宅": "住宅", "非住宅": f"非住宅（{nr}）", "複合": f"複合建築物（住宅＋非住宅：{nr}）"}[kind]
         body = (NOTE_TEMPLATE.replace("{表示名}", shown_name(konkyo.case_name(case))).replace("{案件名}", konkyo.case_name(case)).replace("{種類}", label)
-                .replace("{リンク}", target or "（まだ）").replace("{元資料}", src or "（まだ）").replace("{日付}", datetime.date.today().isoformat())
+                .replace("{リンク}", target or "（まだ）").replace("{元資料}", src or "（まだ）").replace("{納品}", out or "（まだ）").replace("{日付}", datetime.date.today().isoformat())
                 .replace("{時刻}", (lambda n: f"{n.month}/{n.day} {n:%H:%M}")(datetime.datetime.now())))
         if owner:
             body = re.sub(r"(?m)^\|\s*担当\s*\|\s*\|", lambda m: f"| 担当 | {owner} |", body, count=1)
@@ -848,7 +909,7 @@ def cmd_qa_out(case, n, dest):
 
 def main(argv):
     a = list(argv)
-    if len(a) < 2 or a[0] not in ("make", "link", "check", "move", "元資料", "見る用", "質疑"):
+    if len(a) < 2 or a[0] not in ("make", "link", "check", "move", "元資料", "見る用", "質疑", "納品"):
         print(__doc__)
         return 2
     cmd = a.pop(0)
@@ -863,9 +924,15 @@ def main(argv):
         work = opt(a, "--作業フォルダ")
         src = opt(a, "--元資料")
         owner = opt(a, "--担当")
+        out = opt(a, "--納品")
         if kind not in ("住宅", "非住宅", "複合") or nonres not in ("モデル", "標準", "両方"):
             raise SystemExit("--種類 は 住宅・非住宅・複合、--非住宅 は モデル・標準・両方")
-        return cmd_make(a[0], kind, nonres, link, name, work, src, owner)
+        return cmd_make(a[0], kind, nonres, link, name, work, src, owner, out)
+    if cmd == "納品":
+        if "--出す" in a:
+            i = a.index("--出す")
+            return cmd_deliver_out(a[0], a[i + 1:])
+        return cmd_deliver(a[0], a[1] if len(a) > 1 else "")
     if cmd == "元資料":
         allow = "--読む許可" in a
         a = [x for x in a if x != "--読む許可"]

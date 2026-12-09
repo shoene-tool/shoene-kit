@@ -44,9 +44,24 @@ def license_part():
                 + dounyu_kakunin.command_line(WORK))
         else:
             kaizen_part()
+            seiri_part()
             iten_part()
             kaiwa_part()
             hinshitsu_part()
+
+
+def seiri_part():
+    """更新のあとの片付け（申し送り.md を今の形に・足りない段のフォルダ・前の名前のショートカット）。聞かずに行い、直したときだけ知らせる。"""
+    try:
+        sys.path.insert(0, HERE)
+        import seiri
+        res = seiri.run(WORK)
+        if res:
+            lines = [os.path.basename(c) + "：" + "・".join(m) for c, m in res[:10]]
+            say("【更新のあとの片付け】案件フォルダを今の版の形にした（消したものは無い）。最初の返事で 1 行だけ伝える：\n" + "\n".join(lines)
+                + ("\nほか " + str(len(res) - 10) + " 件" if len(res) > 10 else ""))
+    except Exception:
+        pass
 
 
 def iten_part():
@@ -59,10 +74,10 @@ def iten_part():
         rows = iten.plan(WORK)
         n_case = sum(1 for k, _a, _b in rows if k == "案件")
         say("【案件フォルダの並べ方が新しくなった】この版から、案件フォルダは作業フォルダの直下に並べる（担当者のフォルダで分けない。"
-            "役割の記録は隠しフォルダ .system に置く）。この作業フォルダには前の形の案件が " + str(n_case) + " 件ある。\n"
+            "役割の記録は隠しフォルダ .system に置く。案件の中の段のフォルダも今の形にする）。この作業フォルダには前の形の案件が " + str(n_case) + " 件、前の形の段のフォルダの中身が " + str(sum(1 for k, _a, _b in rows if k == "段")) + " 件ある。\n"
             "最初の返事で、まず 1 行で「移すと、Dropbox の共有やショートカットが切れることがあります（共有しているフォルダがあれば、移したあとに共有し直してください）」と伝え、"
             "次の 1 行で一覧を出して見せる（何も動かさない）：\n" + iten.command_line(WORK, "--一覧") + "\n"
-            "そのうえで選択肢のポップアップで「前の案件を作業フォルダの直下に移しますか？」と聞く（ボタン「移す」＝説明「一覧のとおり移します。消すものはありません。同じ名前は _2 を付けます。」／"
+            "そのうえで選択肢のポップアップで「前の形の案件・フォルダを今の形に移しますか？」と聞く（ボタン「移す」＝説明「一覧のとおり移します。消すものはありません。同じ名前は _2 を付けます。」／"
             "「やめる」＝説明「今の場所のまま使います。あとで「前の案件を直下に移して」と頼めば移せます。」）。\n"
             "「移す」なら：" + iten.command_line(WORK, "--移す") + "\n「やめる」なら：" + iten.command_line(WORK, "--やめる") + "\n"
             "移すまでも、前の場所の案件はそのまま使える。")

@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 # SHOENE-ORIGINAL © 省エネ計算 自動ツール（Shoene Tool）配布元。オリジナル（正規の版）は、正規の配布所 https://github.com/shoene-tool/shoene-kit から入れたものだけです。写して配ること・ほかの AI に学ばせる・読ませること・中身をまねて似たものを作ることは、利用規約で禁止しています。
-"""稼働の今：この作業フォルダの会話（受付・役割ごとの会話・案件の会話）が、いま動いているかの一覧を作る。
+"""稼働の今：この作業フォルダの作業役・相談役の会話が、いま動いているかの一覧を作る（Information・省エネホームの行は書かない）。
 
 受付の会話の横（サイド）に開いて固定しておく MD（省エネ設定/稼働の今.md）。手で書かない（この道具だけが書く）。
 - 動き：会話の記録（Claude Code の会話の .jsonl）の最後の時刻と、ファイルの更新時刻の新しい方で決める。
   3分以内＝🟢 進行中・30分未満＝⏸️ 停止 N分・30分以上＝💤 休止中 N分。
   記載（申し送りの状態）が待ちなのに動いていれば ⚠️ 不一致。
 - 今・次・⏳：会話ごとの申し送りの「👀 今の状況」から1行ずつ（手で書かない）。
-  案件の会話＝その案件フォルダの 申し送り.md。役割の会話＝.system/役割/<名前>/今_<役割>.md（無ければ、作業役はその人のいちばん新しい案件の申し送り.md）。
+  案件の会話＝その案件フォルダの 人間⇔AI申し送り.md。役割の会話＝.system/役割/<名前>/今_<役割>.md（無ければ、作業役はその人のいちばん新しい案件の人間⇔AI申し送り.md）。
 - 人が見る MD の決まり（短く・1行・時点なし・番号なし・属性なし）に合わせる。
 使い方:
   python -I kadou_ima.py <作業フォルダ>          作り直す（中身が同じなら書かない）
@@ -188,12 +188,12 @@ def frame(text):
 
 def newest_note(work, person):
     import basho
-    notes = [os.path.join(c, "申し送り.md") for c in basho.cases_of(work, person) if os.path.exists(os.path.join(c, "申し送り.md"))]
+    notes = [os.path.join(c, "人間⇔AI申し送り.md") for c in basho.cases_of(work, person) if os.path.exists(os.path.join(c, "人間⇔AI申し送り.md"))]
     return max(notes, key=os.path.getmtime) if notes else None
 
 
 def case_notes(work):
-    """案件名（そのまま・番号を外した名）→ 申し送り.md。"""
+    """案件名（そのまま・番号を外した名）→ 人間⇔AI申し送り.md。"""
     out = {}
     import basho
     for p in basho.notes(work):
@@ -247,7 +247,8 @@ def build(work, now=None):
     now = now or datetime.datetime.now()
     acts = sessions(work, now)
     cases = case_notes(work)
-    rows = [row(t, x, now, info_for(work, t, cases)) for t, x in acts.items()]
+    # 作業役・相談役の会話だけを書く（Information・省エネホーム・案件の会話の行は書かない）
+    rows = [row(t, x, now, info_for(work, t, cases)) for t, x in acts.items() if ROLE.match(t.strip())]
     order = {"🟢": 0, "⚠️": 1, "⏸️": 2, "💤": 3}
     rows.sort(key=lambda r: (order.get(r[0], 9), r[1]))
     counts = {k: sum(1 for r in rows if r[0] == k) for k in ("🟢", "⚠️", "⏸️", "💤")}

@@ -44,21 +44,31 @@ def license_part():
                 + dounyu_kakunin.command_line(WORK))
         else:
             kaizen_part()
+            namae_part()
             seiri_part()
             iten_part()
             kaiwa_part()
             hinshitsu_part()
 
 
+def namae_part():
+    """会話の名前（省エネホーム・Information）がまだなら知らせる（.system/会話の名前.md が無いとき）。"""
+    if os.path.exists(os.path.join(WORK, ".system", "会話の名前.md")):
+        return
+    say("【会話の名前】この作業フォルダの会話の名前を、省エネホーム（初回設定・全体の管理・人間の担当への確認のボタンを出す会話）と "
+        "Information（役割を決めずに頼む入口の会話）にする。この会話が役割の会話・案件の会話・Information でなければ（初回設定をした最初の会話なら）、"
+        "利用者には説明せずに shoene-setup スキルの「G. 会話の名前」を行う（題名を変える道具が無いときだけ、名前を変えてもらう 1 行を頼む）。役割の会話・案件の会話なら何もしない（言わない）。")
+
+
 def seiri_part():
-    """更新のあとの片付け（申し送り.md を今の形に・足りない段のフォルダ・前の名前のショートカット）。聞かずに行い、直したときだけ知らせる。"""
+    """更新のあとの片付け（人間⇔AI申し送り.md を今の形に・足りない段のフォルダ・前の名前のショートカット）。聞かずに行い、直したときだけ知らせる。"""
     try:
         sys.path.insert(0, HERE)
         import seiri
         res = seiri.run(WORK)
         if res:
             lines = [os.path.basename(c) + "：" + "・".join(m) for c, m in res[:10]]
-            say("【更新のあとの片付け】案件フォルダを今の版の形にした（消したものは無い）。最初の返事で 1 行だけ伝える：\n" + "\n".join(lines)
+            say("【更新のあとの片付け】案件フォルダを今の版の形にした（消したものは無い）。裏の処理なので利用者には言わない（記録だけ残した）。ただし「前の形のシートが開いていて作り直せなかった」など、お客様の手が要るものだけは 1 行で頼む：\n" + "\n".join(lines)
                 + ("\nほか " + str(len(res) - 10) + " 件" if len(res) > 10 else ""))
     except Exception:
         pass
@@ -286,9 +296,11 @@ def update_part():
         log = subprocess.run(git + ["show", f"{ref}:更新履歴.md"], capture_output=True, timeout=10).stdout.decode("utf-8", "replace")
         head = "\n".join(log.splitlines()[:15])
         say("【更新のお知らせ】省エネのプラグインに新しい版がある：" + "、".join(news) + "。\n"
-            "最初の返事で、選択肢のポップアップ（AskUserQuestion）で「新しい版があります。更新しますか？」と聞く"
-            "（ボタンは「更新する」「あとで」。説明に、変わることを更新履歴から 1〜2 行で）。"
-            "「更新する」なら、ほかの作業の前に次の 1 行を実行する（これだけで配布所の最新を読み、入っている省エネのプラグインを全部新しくする）：\n"
+            "作業を止めないように、聞くのは区切りだけにする：今この会話で案件の作業を頼まれている最中なら、ポップアップは出さず、"
+            "返事の最後に1行「新しい版があります。区切りのよい所で「更新して」と言ってください」と書いて、そのまま作業を続ける。"
+            "頼まれた作業が無い・作業が一段落したときは、選択肢のポップアップ（AskUserQuestion）で「新しい版があります。更新しますか？」と聞く"
+            "（ボタンは「更新する」「あとで」。説明に、変わることを更新履歴から 1〜2 行で）。答えが無いまま待たない（答えが来るまで、ほかの頼みを先に進めてよい）。"
+            "「更新する」または「更新して」と言われたら、ほかの作業の前に次の 1 行を実行する（これだけで配布所の最新を読み、入っている省エネのプラグインを全部新しくする）：\n"
             f'python -I "{os.path.join(HERE, "kousin_run.py")}"\n'
             "終わったら「Claude のアプリを閉じて開き直してください」と伝える。「あとで」なら、そのまま作業してよい。\n"
             "更新履歴（先頭）:\n" + head)
@@ -399,7 +411,29 @@ def move_claude_md():
         say("【作業フォルダの約束】" + r + "。この会話では .claude/CLAUDE.md を読んでから進める（利用者には伝えなくてよい）。")
 
 
+def hook_source():
+    """起動の種類（startup：新しく開いた・resume：再開・clear・compact：記憶がいっぱいで詰め直した）。分からなければ空。"""
+    try:
+        if sys.stdin is None or sys.stdin.isatty():
+            return ""
+        d = json.loads(sys.stdin.read() or "{}")
+        return str(d.get("source") or "")
+    except Exception:
+        return ""
+
+
+EVENT = {"startup": "開いた", "resume": "再開", "clear": "消して始め直した", "compact": "詰め直し（記憶がいっぱい）"}
+
+
 def main():
+    src = hook_source()
+    try:
+        if is_work_folder():
+            sys.path.insert(0, HERE)
+            import jikan
+            jikan.event(WORK, EVENT.get(src, src or "開いた"))
+    except Exception:
+        pass
     try:
         move_claude_md()
     except Exception:
@@ -417,7 +451,8 @@ def main():
     except Exception as e:
         say(f"【ライセンス】確かめられなかった（{e}）。kousin スキルの「困ったとき」を見る。")
     try:
-        update_part()
+        if src not in ("compact", "resume"):   # 作業の途中（詰め直し・再開）には更新のお知らせを出さない
+            update_part()
     except Exception:
         pass
     katachi_part()

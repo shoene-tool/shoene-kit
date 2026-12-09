@@ -3,7 +3,7 @@
 """更新のあとの片付け（起動のたびに、聞かずに行う。消すものは無い）。
 
 案件フォルダごとに：
-  1. 申し送り.md を今の版の形にする：無い欄（案件のことの表の行）・無い見出し（連絡の記録など）を足す。書いてある中身は変えない。
+  1. 人間⇔AI申し送り.md を今の版の形にする：無い欄（案件のことの表の行）・無い見出し（連絡の記録など）を足す。書いてある中身は変えない。
   2. 足りない段のフォルダ（【AI出力】01〜06。用途・評価方法から）を作る。
   3. 前の名前「共有_<案件名>」のショートカットを、行き先のフォルダの名前に付け替える
      （環境設定でショートカットの名前を決めていない・前の既定のままのときだけ。同じ名前で行き先が違うものがあれば _2）。
@@ -54,7 +54,7 @@ DEFAULTS = {"元の資料（受信した図面など）の場所": lambda c: cf.
 
 
 def upgrade_note(case):
-    """申し送り.md を今の版の形に。直したことのリスト"""
+    """人間⇔AI申し送り.md を今の版の形に。直したことのリスト"""
     p = os.path.join(case, cf.NOTE)
     if not os.path.exists(p):
         return []
@@ -183,7 +183,7 @@ def this_version():
 
 
 def _note_ai(case, line):
-    p = os.path.join(case, "申し送り.md")
+    p = os.path.join(case, "人間⇔AI申し送り.md")
     if not os.path.exists(p):
         return
     s = open(p, encoding="utf-8").read()
@@ -229,18 +229,81 @@ def kimari_henkou(case, now=None, henkou=None):
     return msgs
 
 
+def jutaku_tool():
+    """住宅プラグインの sheet_kousin.py（並びのフォルダ、または入っている版のいちばん新しいもの）。無ければ空。"""
+    import glob
+    root = os.path.dirname(HERE)
+    name = os.path.basename(root)
+    cands = []
+    if name.endswith("-kyotsu"):
+        cands.append(os.path.join(os.path.dirname(root), name[:-len("kyotsu")] + "jutaku"))
+    else:   # ~/.claude/plugins/cache/<配布所>/<プラグイン>/<版>/
+        pl = os.path.basename(os.path.dirname(root))
+        if pl.endswith("-kyotsu"):
+            vs = glob.glob(os.path.join(os.path.dirname(os.path.dirname(root)), pl[:-len("kyotsu")] + "jutaku", "*"))
+            cands += sorted(vs, key=lambda p: _v(os.path.basename(p)), reverse=True)
+    for c in cands:
+        p = os.path.join(c, "skills", "gaihi-jutaku", "scripts", "sheet_kousin.py")
+        if os.path.exists(p):
+            return p
+    return ""
+
+
+def sheets(case, look=False):
+    """住宅・複合の案件に申し送りシート（外皮計算・一次エネ入力）を置く・今の形に作り直す（中身は写す・元は残す）。"""
+    k = kind_from_note(case)
+    if not k or k[0] not in ("住宅", "複合"):
+        return []
+    p = jutaku_tool()
+    if not p:
+        return []
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("sheet_kousin", p)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m.run(case, look)
+
+
+def kiroku(work, res):
+    """片付けが動いた記録（.system/片付けの記録.log。新しい 300 行だけ残す）。"""
+    try:
+        d = os.path.join(work, ".system")
+        os.makedirs(d, exist_ok=True)
+        p = os.path.join(d, "片付けの記録.log")
+        old = open(p, encoding="utf-8").read().splitlines() if os.path.exists(p) else []
+        now = f"{datetime.datetime.now():%Y-%m-%d %H:%M}"
+        new = [f"{now} 版 {this_version()}：" + (f"{len(res)} 件の案件を直した" if res else "動いた（直すものは無い）")]
+        new += [f"{now}   {os.path.basename(c)}：" + "・".join(m) for c, m in res]
+        open(p, "w", encoding="utf-8").write("\n".join((old + new)[-300:]) + "\n")
+    except OSError:
+        pass
+
+
+def rename_note(case):
+    """前の名前の申し送りのメモ（申し送り.md）を今の名前（人間⇔AI申し送り.md）に付け替える。中身はそのまま。今の名前がもうあれば触らない。"""
+    for old in cf.OLD_NOTES:
+        p = os.path.join(case, old)
+        new = os.path.join(case, cf.NOTE)
+        if os.path.exists(p) and not os.path.exists(new):
+            os.replace(p, new)
+            return [f"申し送りのメモの名前を「{cf.NOTE}」に付け替えた（中身はそのまま）"]
+    return []
+
+
 def run(work, look=False, target_of=lnk_target):
     """[(案件, [直したこと])]"""
     out = []
     for c in ([] if look else basho.cases(work)):
         msgs = []
-        for f in (lambda: upgrade_note(c), lambda: fix_stages(c), lambda: rename_old_link(c, work, target_of), lambda: kimari_henkou(c)):
+        for f in (lambda: rename_note(c), lambda: upgrade_note(c), lambda: fix_stages(c), lambda: rename_old_link(c, work, target_of), lambda: kimari_henkou(c), lambda: sheets(c)):
             try:
                 msgs += f()
             except Exception as e:  # 1つの案件の失敗で、ほかを止めない
                 msgs.append(f"直せなかった（{type(e).__name__}）")
         if msgs:
             out.append((c, msgs))
+    if not look:
+        kiroku(work, out)
     return out
 
 

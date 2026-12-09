@@ -65,7 +65,7 @@ def case_names(case):
     for key in ("物件名", "所在地"):
         if k.get(key):
             out.append((str(k[key]), "〈" + key + "〉"))
-    note = os.path.join(case, "申し送り.md")
+    note = os.path.join(case, "人間⇔AI申し送り.md")
     if os.path.exists(note):
         for ln in open(note, encoding="utf-8"):
             m = re.match(r"\|\s*(案件名|担当|取引先[^|]*|申請先[^|]*)\s*\|\s*([^|]+?)\s*\|", ln)
@@ -151,6 +151,13 @@ def cmd_kiroku(a):
             rows.append(r)
             idx[(ca, cb)] = r
     save(a.work, rows)
+    try:   # 記録の蓄積（作業フォルダの「記録の蓄積」に1件1メモ。Obsidian のグラフで点が増える）
+        import kiroku_note
+        for ca, cb in found:
+            kiroku_note.add(a.work, f"言い回し {cb[:20]}", f"「{ca}」を「{cb}」に直された。次から先にあてる。", "直し",
+                            a.案件 or "", (), "言い回し")
+    except Exception:
+        pass
     for ca, cb in found:
         print(f"直しの形「{ca}」→「{cb}」（{idx[(ca, cb)]['回数']} 回目）")
     print(f"直しの形：{len(found)} 個を控えた（2回目からは、AI が先にあてて、出す前の点検にも出します）")

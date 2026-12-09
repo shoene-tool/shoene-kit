@@ -48,7 +48,7 @@ def plan(work):
 
 
 def set_owner(case, name):
-    """申し送り.md の担当の欄が空なら、前の担当者のフォルダの名前を書く。"""
+    """人間⇔AI申し送り.md の担当の欄が空なら、前の担当者のフォルダの名前を書く。"""
     p = os.path.join(case, basho.NOTE)
     if not os.path.exists(p):
         return

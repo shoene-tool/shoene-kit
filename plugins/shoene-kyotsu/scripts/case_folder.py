@@ -3,7 +3,7 @@
 r"""案件フォルダを決まった形で作る・点検する・前の形から移す。
 
 案件フォルダの直下に置くのは次のものだけ：
-  申し送り.md                     人と AI が申し送りしあうメモ（案件名・担当・取引先・ちょっとしたメモ）。人が読み書きする
+  人間⇔AI申し送り.md                     人と AI が申し送りしあうメモ（案件名・担当・取引先・ちょっとしたメモ）。人が読み書きする
   <ショートカット>.lnk            お客様が指定した場所（パス）へのショートカット（無くてもよい）
   【AI出力】01_書類               計画書・委任状・設計内容説明書など
   【AI出力】02_設計図書           設計図書の根拠の頁（赤枠の PDF）と根拠対応表.csv
@@ -22,7 +22,7 @@ r"""案件フォルダを決まった形で作る・点検する・前の形か�
 使い方:
   python -I case_folder.py make  <案件フォルダ> --種類 住宅|非住宅|複合 [--非住宅 モデル|標準|両方]
                                  [--元資料 <パス>] [--リンク <パス>] [--リンク名 <名前>] [--作業フォルダ <作業フォルダ>] [--担当 <役割の名前>] [--納品 <パス>]
-        案件フォルダは作業フォルダの直下に置く（<作業フォルダ>/<案件名>。担当者で分けない）。--担当 は申し送り.md の担当の欄に書く役割の名前
+        案件フォルダは作業フォルダの直下に置く（<作業フォルダ>/<案件名>。担当者で分けない）。--担当 は人間⇔AI申し送り.md の担当の欄に書く役割の名前
         --元資料 は案件を始めるときにお客様に聞く（元の図面・受信資料のフォルダ）。--リンク を省くと、ショートカットも元資料の場所に作る
         --納品 は案件を始めるときにお客様に聞く（できたもの＝計算書・拾い図などを出すフォルダ）
   python -I case_folder.py 納品 <案件フォルダ> [<パス>]        納品用フォルダを覚える（パスを省くと見せるだけ）
@@ -34,7 +34,7 @@ r"""案件フォルダを決まった形で作る・点検する・前の形か�
         additionalDirectories にその場所を足す（お客様が「よい」と言ったときだけ。Claude Code がそのフォルダを読めるようにする）
   python -I case_folder.py check <案件フォルダ>
   python -I case_folder.py 見る用 <案件フォルダ>|<MDファイル> [--出力 <パス>]
-        人に見せる用のファイルを書き出す。案件フォルダなら 申し送り.md の「👀 今の状況」の枠だけを .data\今の状況.md に。
+        人に見せる用のファイルを書き出す。案件フォルダなら 人間⇔AI申し送り.md の「👀 今の状況」の枠だけを .data\今の状況.md に。
         MD ファイルなら先頭の --- の属性（AI 用の控え）を除き、枠があれば枠だけを「<名前>（見る用）.md」に。
         中身が変わらなければ書かない（出し直さない）。長い行・括弧の入れ子は【短く】と出す
   python -I case_folder.py move  <案件フォルダ> [--実行]     前の形（【AI出力】/00_拾い図 など）から移す。--実行 が無ければ見るだけ
@@ -68,7 +68,8 @@ SETTING_PARENT = "ショートカットの行き先の親フォルダ"
 SETTING_NAME = "ショートカットの名前"
 DEFAULT_NAME = "{行き先の名前}"   # ショートカット先のフォルダの名前
 OLD_DEFAULT = "共有_{案件名}"     # 前の既定（環境設定にこのまま書いてあれば、今の既定として扱う）
-NOTE = "申し送り.md"
+NOTE = "人間⇔AI申し送り.md"
+OLD_NOTES = ("申し送り.md",)   # 前の名前（seiri が付け替える）
 SRC_FILE = os.path.join(".data", "参照", "元資料の場所.txt")   # 1行目に元資料のパス（AI が読む所）
 OUT_FILE = os.path.join(".data", "参照", "納品用フォルダ.txt")  # 1行目に納品用フォルダのパス（できたものを出す所）
 OUT_ROW = "納品用フォルダ（できたものを出す場所）"
@@ -481,6 +482,13 @@ def cmd_make(case, kind, nonres, link, link_name, work, src=None, owner="", out=
         open(note, "w", encoding="utf-8").write(body)
         print(f"{NOTE}：作った（" + (f"担当 {owner}・" if owner else "担当・") + "取引先などは人が書き足す）")
         cmd_view(case)  # 見る用（枠だけ・属性なし）もすぐ作る。案件の会話は最初の返事の前にこれを横に開く
+    if kind in ("住宅", "複合"):   # 申し送りシート（外皮計算・一次エネ入力）もすぐ置く（住宅プラグインがあれば）
+        try:
+            import seiri
+            for m in seiri.sheets(case):
+                print("申し送りシート：" + m)
+        except Exception as e:
+            print(f"申し送りシート：置けなかった（{type(e).__name__}）。あとで住宅プラグインの道具で作る")
     return rc
 
 
@@ -493,6 +501,8 @@ def allowed_root(name):
     if name in (".data", NOTE) or name.lower().endswith((".lnk", ".url")):
         return True
     if QA_RE.match(name):
+        return True
+    if name.startswith("申し送りシート_") and name.lower().endswith(".xlsx"):   # 外皮計算・一次エネ入力（前の形も）
         return True
     return name.startswith(AI) and name[len(AI):] in konkyo.STAGES
 
@@ -797,7 +807,7 @@ def lamp_dup(text):
 
 
 def cmd_view(target, out=None):
-    """人に見せる用のファイルを書き出す。案件フォルダなら申し送り.md の「👀 今の状況」だけを .data/今の状況.md に。
+    """人に見せる用のファイルを書き出す。案件フォルダなら人間⇔AI申し送り.md の「👀 今の状況」だけを .data/今の状況.md に。
     MD ファイルなら、先頭の属性を除き、枠があれば枠だけを書き出す。"""
     target = os.path.abspath(target)
     if os.path.isdir(target):

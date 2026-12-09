@@ -6,7 +6,7 @@ r"""初めての方の練習用：架空の見本の案件を1つ作り、1案�
   python -I mihon_anken.py <作業フォルダ> [--名前 <役割の名前>]
         <作業フォルダ>/練習_見本邸/ を作る（担当の欄は --名前。省くと空）。元資料は .system/練習_元資料/ に
         架空の平面図・立面図・建具表の PDF を作る（実在の物件ではない。数字はすべて架空）。
-        練習の手順は 案件フォルダの申し送り.md の「人から AI へ」に書く。練習が済んだらフォルダごと消してよい
+        練習の手順は 案件フォルダの人間⇔AI申し送り.md の「人から AI へ」に書く。練習が済んだらフォルダごと消してよい
 必要な部品：pymupdf（無ければ PDF は作らず、手順だけ書く）。
 """
 import argparse
@@ -98,13 +98,13 @@ def main(argv=None):
         return 1
     L.write_json(L.daicho(case, "基本情報.json"), {"物件名": "見本邸（練習）", "所在地": "架空の町1-2-3", "地域の区分": "6",
                                                  "用途": "一戸建ての住宅", "建て方": "一戸建て住宅", "構造": "木造", "階数": "2", "延べ面積": "99.37"})
-    note = os.path.join(case, "申し送り.md")
+    note = os.path.join(case, "人間⇔AI申し送り.md")
     if os.path.exists(note):
         t = open(note, encoding="utf-8").read()
         t = t.replace("## 人から AI へ", STEPS.strip() + "\n\n## 人から AI へ", 1)
         open(note, "w", encoding="utf-8", newline="\n").write(t)
     print(f"練習の案件を作りました：{case}" + ("" if made else "（PDF なし）"))
-    print("申し送り.md の「練習の手順」の順に、AI に頼んでみてください。")
+    print("人間⇔AI申し送り.md の「練習の手順」の順に、AI に頼んでみてください。")
     return 0
 
 

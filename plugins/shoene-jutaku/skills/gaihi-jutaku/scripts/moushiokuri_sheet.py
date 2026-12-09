@@ -23,6 +23,8 @@ import sys
 
 sys.dont_write_bytecode = True
 NAME = "申し送りシート_外皮計算.xlsx"
+# シートの形の版。見出し・列・シートを変えたら上げる（更新のあとの起動で、前の形のシートを中身を写して作り直す。sheet_kousin.py）
+FORM = "1.7.19"
 FIRST = 8
 ROUTE = ("性能", "仕様")
 SROUTE = ("熱貫流率", "断熱材の熱抵抗")
@@ -126,6 +128,7 @@ def tsukuru(case, units):
     if os.path.exists(out):
         sys.exit(f"もうある（上書きしない）：{out}\n書き直すときはこのファイルを開いて直す。作り直すなら前のものを old に移してから。")
     wb = _wb_template(units)
+    wb.properties.keywords = "shoene-sheet-form:" + FORM
     wb.save(out)
     print(f"作った：{out}")
     print("担当の方に開いてもらい、住戸一覧・構造・断熱仕様の薄い黄色の欄を書いてもらう（書き方は「使い方」のシート）。")

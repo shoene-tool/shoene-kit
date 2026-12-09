@@ -39,6 +39,20 @@
             "command": "python",
             "args": [
               "-I",
+              "${CLAUDE_PLUGIN_ROOT}/scripts/henji_tenken.py",
+              "--hook"
+            ],
+            "timeout": 15
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python",
+            "args": [
+              "-I",
               "${CLAUDE_PLUGIN_ROOT}/scripts/jidou_saishin.py",
               "--hook"
             ],

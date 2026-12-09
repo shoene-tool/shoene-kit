@@ -4,7 +4,7 @@
 
   <作業フォルダ>/<案件>/                 案件フォルダは直下に並べる（担当者で分けない）
   <作業フォルダ>/.system/役割/<名前>/     役割（作業役・相談役）ごとの記録（今_作業役.md・会話.md・仕事の山.md など。隠しフォルダ）
-  案件の受け持ち                          申し送り.md の「| 担当 |」の欄に役割の名前を書く
+  案件の受け持ち                          人間⇔AI申し送り.md の「| 担当 |」の欄に役割の名前を書く
 
 前の形（担当/<名前>/案件/<案件>・担当/<名前>/.data/）も、移すまでは同じように読む（iten.py で移す）。
 """
@@ -13,7 +13,8 @@ import re
 
 SYSTEM = ".system"
 ROLES = os.path.join(SYSTEM, "役割")
-NOTE = "申し送り.md"
+NOTE = "人間⇔AI申し送り.md"
+OLD_NOTES = ("申し送り.md",)   # 前の名前（更新のあとの片付けで付け替える。それまでも案件と見なす）
 OLD = "担当"
 NOT_CASE = {"省エネ設定", OLD}
 BAD = re.compile(r'[\\/:*?"<>|]')
@@ -47,7 +48,7 @@ def roles(work):
 
 
 def is_case(d):
-    return os.path.isdir(d) and (os.path.exists(os.path.join(d, NOTE)) or os.path.isdir(os.path.join(d, ".data")))
+    return os.path.isdir(d) and (any(os.path.exists(os.path.join(d, n)) for n in (NOTE,) + OLD_NOTES) or os.path.isdir(os.path.join(d, ".data")))
 
 
 def old_cases(work):
@@ -62,7 +63,7 @@ def old_cases(work):
 
 
 def cases(work):
-    """作業フォルダの案件フォルダ（直下に並ぶもの＋前の形のもの）。直下は申し送り.md か .data がある所だけ（お客様のほかのフォルダは案件と見ない）。"""
+    """作業フォルダの案件フォルダ（直下に並ぶもの＋前の形のもの）。直下は人間⇔AI申し送り.md か .data がある所だけ（お客様のほかのフォルダは案件と見ない）。"""
     out = []
     if os.path.isdir(work):
         for n in sorted(os.listdir(work)):
@@ -75,7 +76,7 @@ def cases(work):
 
 
 def owner(case):
-    """案件の受け持ちの役割の名前（申し送り.md の担当の欄。空なら、前の形のフォルダの名前）。"""
+    """案件の受け持ちの役割の名前（人間⇔AI申し送り.md の担当の欄。空なら、前の形のフォルダの名前）。"""
     try:
         for ln in open(os.path.join(case, NOTE), encoding="utf-8"):
             m = re.match(r"\|\s*担当\s*\|([^|]*)\|", ln)

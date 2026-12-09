@@ -1,7 +1,7 @@
 {
   "name": "shoene-kyotsu",
   "displayName": "Shoene Tool（ベータ版）",
-  "version": "1.7.17",
+  "version": "1.7.18",
   "description": "土台（どのプランでも最初に入れる）：図面から拾い図を作る・公的な計算プログラムの操作・メールの下書き・初めの設定・更新の確認",
   "author": {
     "name": "省エネ計算 自動ツール 配布元"

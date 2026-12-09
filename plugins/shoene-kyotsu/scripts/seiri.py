@@ -12,6 +12,7 @@
   python -I seiri.py <作業フォルダ>
 """
 import os
+import datetime
 import re
 import subprocess
 import sys
@@ -159,12 +160,81 @@ def konkyo_name(case):
     return cf.konkyo.case_name(case)
 
 
+# 版ごとの決まりの変更（拾い図などの作り方が変わったもの）。新しい版で足していく。
+# 対象が「拾い図」で、前の版で拾い図の点検 OK の印がある途中の案件には、申し送りに知らせ、印を外して点検をもう一度にする。
+HENKOU = [
+    {"版": "1.7.18", "対象": "拾い図",
+     "文": "外壁の高さ（基礎断熱で土間床上端が GL より低いときは GL から・天井断熱ならいちばん上の外壁は天井まで）と、"
+           "吹抜・セットバックの外壁（立面図との照合 .data/立面照合.yaml）の決まりが変わった"},
+]
+SEEN = "知らせた決まりの版.txt"
+
+
+def _v(s):
+    return tuple(int(x) for x in re.findall(r"[0-9]+", str(s))[:3])
+
+
+def this_version():
+    try:
+        import json
+        return json.load(open(os.path.join(HERE, "..", ".claude-plugin", "plugin.json"), encoding="utf-8"))["version"]
+    except Exception:
+        return ""
+
+
+def _note_ai(case, line):
+    p = os.path.join(case, "申し送り.md")
+    if not os.path.exists(p):
+        return
+    s = open(p, encoding="utf-8").read()
+    if line in s:
+        return
+    k = s.find("AI から人へ")
+    if k >= 0:
+        e = s.find("\n", k)
+        s = s[:e + 1] + line + "\n" + s[e + 1:]
+    else:
+        s = s.rstrip("\n") + "\n" + line + "\n"
+    open(p, "w", encoding="utf-8", newline="\n").write(s)
+
+
+def kimari_henkou(case, now=None, henkou=None):
+    """前に知らせた版より新しい決まりの変更を、途中の案件に知らせる。拾い図の点検 OK の印があれば外して（名前を変えて残す）点検をもう一度にする。"""
+    now = now or this_version()
+    henkou = HENKOU if henkou is None else henkou
+    data = os.path.join(case, ".data")
+    if not now or not os.path.isdir(data):
+        return []
+    seen_p = os.path.join(data, SEEN)
+    stamp = os.path.join(data, "拾い図点検OK.json")
+    try:
+        seen = open(seen_p, encoding="utf-8").read().strip()
+    except OSError:
+        seen = "" if os.path.exists(stamp) else now   # 印の無い新しい案件は、今の決まりで作るので知らせない
+    msgs = []
+    for h in henkou:
+        if _v(seen) < _v(h["版"]) <= _v(now):
+            line = f"- {datetime.date.today():%y%m%d} 更新（{h['版']}）で{h['対象']}の{h['文']}。"
+            if h["対象"] == "拾い図" and os.path.exists(stamp):
+                old = os.path.join(data, f"拾い図点検OK_{h['版']}より前.json")
+                os.replace(stamp, old)
+                line += "前の版で作った拾い図は、今の決まりで見直して点検（check_hiroi_all.py）をもう一度してから出す（点検 OK の印は外した）"
+                msgs.append(f"{h['版']} の決まりの変更を申し送りに書き、拾い図の点検 OK の印を外した（点検をもう一度）")
+            else:
+                line += "これから作る分は今の決まりで"
+                msgs.append(f"{h['版']} の決まりの変更を申し送りに書いた")
+            _note_ai(case, line)
+    if seen != now or not os.path.exists(seen_p):
+        open(seen_p, "w", encoding="utf-8").write(now)
+    return msgs
+
+
 def run(work, look=False, target_of=lnk_target):
     """[(案件, [直したこと])]"""
     out = []
     for c in ([] if look else basho.cases(work)):
         msgs = []
-        for f in (lambda: upgrade_note(c), lambda: fix_stages(c), lambda: rename_old_link(c, work, target_of)):
+        for f in (lambda: upgrade_note(c), lambda: fix_stages(c), lambda: rename_old_link(c, work, target_of), lambda: kimari_henkou(c)):
             try:
                 msgs += f()
             except Exception as e:  # 1つの案件の失敗で、ほかを止めない

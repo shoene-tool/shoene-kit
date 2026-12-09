@@ -59,6 +59,9 @@
   61. 図・式に出てくる部位の番号（屋根①・W1 など）が凡例に無い（NG。99）。
   62・63. 算定式の箱の答えが赤でない（NG）・箱に説明の行（・※ で始まる・台形・経緯・「算定式」だけ）がある（注意。96）。最後に NG と注意の件数をまとめて出す。
   49 は、題名に「天井高」があり平面図の「CH=2500」を拾う頁なら、両矢印が無くても止めない（94 ③）。
+  65. 高さの頁で床が GL より低い（1SL=GL-300 など）のに、外壁の高さの札に GL（起点）が無い（札に「基礎断熱」があれば NG、床断熱・断熱の位置が無ければ注意。02 の 2.2）。
+  66・67. 吹抜のある住戸で立面図との照合（案件の .data/立面照合.yaml か --rimen）が無い・吹抜の上部の外壁が書いていない（NG）、方位ごとの外皮の面積が立面図と 2%（最低 0.5㎡）より違う（NG）。照合が無いだけは注意。
+  68. 札に「天井断熱」があるのに、高さの頁のいちばん上の階の外壁の札に天井（天井・CH）までと書いていない（NG。屋根断熱も混ざれば注意。住宅だけ：非住宅は天井断熱材の下端【モデル・26】。02 の 2.2）。
   64. 空欄の札（NG）：中身の無い文字の箱、値の無い「H=」、最後の行が「階高：」で終わる札、「□」「〇〇」「XX」などの仮の字（階高・天井高さなどを書き忘れない）。
 """
 import site as _site  # noqa: E402
@@ -619,6 +622,134 @@ def _is_title_box(doc, a, title):
         da = ""
     m = re.search(r"([0-9.]+)\s+Tf", da)
     return (title and t == title.strip()) or (m and float(m.group(1)) >= 14) or "題名" in (a.info.get("subject") or "")
+
+
+BELOW_GL = re.compile(r"(?:SL|FL|ＳＬ|ＦＬ|土間床上端|スラブ上端|床)\s*[=＝:：]?\s*(?:GL|ＧＬ)\s*[-−－▲ー]\s*[0-9０-９]"
+                      r"|(?:GL|ＧＬ)\s*[=＝]\s*[0-9０-９]?\s*(?:SL|FL|ＳＬ|ＦＬ)\s*[+＋]\s*[0-9０-９]")
+
+
+def ceiling_top_checks(doc):
+    """68（02 の 2.2）。札のどこかに「天井断熱」があるのに、高さの頁のいちばん上の階の外壁の高さの札に天井（天井・CH）までと書いていない → NG
+    （屋根断熱・桁上断熱も混ざる住戸は注意）。いちばん上の外壁の上端は、天井断熱なら天井仕上面（天井高）まで。"""
+    ng, warn = [], []
+    allt = "\n".join((a.info.get("content") or "") for pg in doc for a in pg.annots() if a.type[1] == "FreeText")
+    if "天井断熱" not in allt:
+        return ng, warn
+    mixed = re.search(r"屋根断熱|桁上断熱", allt)
+    walls = []
+    for i, page in enumerate(doc):
+        title = _title_of(doc, page)
+        if not (re.search(r"高さ|階高", title) and "外壁" not in title):
+            continue
+        for a in page.annots():
+            t = (a.info.get("content") or "").strip()
+            m = re.search(r"([0-9０-９])\s*[FＦ階]\s*外壁", t) if a.type[1] == "FreeText" else None
+            if m:
+                walls.append((int(m.group(1).translate(str.maketrans("０１２３４５６７８９", "0123456789"))), i, t))
+    if not walls:
+        return ng, warn
+    top = max(w[0] for w in walls)
+    bad = [(i, t) for f, i, t in walls if f == top and not re.search(r"天井|C\.?H", t)]
+    for i, t in bad:
+        msg = ("p%d 68 天井断熱なのに、いちばん上の階の外壁の高さの札に天井までと書いていない（「%s」。天井断熱は天井仕上面（天井高）まで。"
+               "スラブ・軒桁の上で取らない。札に「（2SL〜天井）」のように上端を書く。02 の 2.2）" % (i + 1, t.replace("\n", " ")[:24]))
+        (warn if mixed else ng).append(msg + ("（屋根断熱も混ざる住戸：断熱の位置ごとに確かめる）" if mixed else ""))
+    return ng, warn
+
+
+def gl_origin_checks(doc):
+    """65（02 の 2.2）。高さの頁に、床が GL より低いと読める字（「1SL=GL-300」「GL=1FL+200」など）があり、
+    外壁の高さの札（「外壁」を含む札）のどれにも GL（起点）もドライエリアも書いていないとき：
+    札のどこかに「基礎断熱」がある → NG（基礎断熱で土間床上端が GL より低いときは GL から）。
+    「床断熱」だけ・断熱の位置が札に無い → 注意（床断熱も IBEC の回答で GL から。床の断熱を壁へ続ける納まりは未確定）。(NG, 注意) を返す。"""
+    out, warn = [], []
+    allt = "\n".join((a.info.get("content") or "") for pg in doc for a in pg.annots() if a.type[1] == "FreeText")
+    kiso = "基礎断熱" in allt
+    for i, page in enumerate(doc):
+        title = _title_of(doc, page)
+        if not (re.search(r"高さ|階高", title) and "外壁" not in title):
+            continue
+        fts = [(a.info.get("content") or "") for a in page.annots() if a.type[1] == "FreeText"]
+        m = BELOW_GL.search(page.get_text() + "\n" + "\n".join(fts))
+        if not m:
+            continue
+        walls = [t for t in fts if "外壁" in t]
+        if walls and not any(re.search(r"GL|ＧＬ|地盤面|ドライエリア", t) for t in walls):
+            msg = ("p%d 65 床が GL より低い（「%s」）のに、外壁の高さの札に GL からと書いていない（基礎断熱で土間床上端が GL より低いときは GL から取り、"
+                   "札に「（GL〜2FL）」のように起点を書く。ドライエリアに面す所だけは床から。床断熱も IBEC の回答で GL から。02 の 2.2）" % (i + 1, m.group().strip()))
+            (out if kiso else warn).append(msg + ("" if kiso else "（基礎断熱と読めないので注意：床断熱も GL から。床の断熱を壁へ続ける納まりは未確定なので確かめる）"))
+    return out, warn
+
+
+FUKINUKE = re.compile(r"吹抜|吹き抜")
+
+
+def has_fukinuke(doc):
+    return any(FUKINUKE.search(a.info.get("content") or "") for pg in doc for a in pg.annots() if a.type[1] == "FreeText")
+
+
+def case_rimen(pdf):
+    """拾い図が案件の【AI出力】05 の中なら、案件の .data/立面照合.yaml（あれば）。"""
+    folder = os.path.dirname(os.path.abspath(pdf))
+    if not os.path.basename(folder).startswith("【AI出力】05"):
+        return ""
+    p = os.path.join(os.path.dirname(folder), ".data", "立面照合.yaml")
+    return p if os.path.exists(p) else ""
+
+
+def rimen_checks(doc, path, no_rimen=""):
+    """66・67（02 の 2.3）。外壁の頁がある拾い図で：
+    66 吹抜のある住戸（札に「吹抜」）なのに立面図との照合が無い・照合に吹抜の上部の外壁が書いていない → NG
+    67 方位ごとの 立面（立面図で寸法から出した外皮の見付け面積＝外壁＋窓・ドア。パラペット・天井断熱の小屋裏の妻壁・基礎断熱でない基礎・車庫など熱的境界の外は除く）と 拾い（拾った外壁＋窓・ドアの合計）の差が 2%（最低 0.5㎡）を超える → NG。
+       照合が無いだけ（吹抜なし）→ 注意。--no-rimen "理由" で外す。
+    .data/立面照合.yaml の書き方：
+      方位:
+        北: {立面: 52.30, 拾い: 51.80}
+        東: {立面: 30.10, 拾い: 30.10}
+      吹抜:
+        - {場所: リビング吹抜, 上部の外壁: "p6 W9北 3,640（吹抜上部 H=2,950）"}"""
+    ng, warn = [], []
+    if not any("外壁" in _title_of(doc, pg) for pg in doc):
+        return ng, warn
+    fk = has_fukinuke(doc)
+    if fk and not any(FUKINUKE.search(a.info.get("content") or "") for pg in doc if "外壁" in _title_of(doc, pg)
+                      for a in pg.annots() if a.type[1] == "FreeText"):
+        ng.append("66 吹抜のある住戸なのに、外壁の頁に吹抜の上部の外壁の札（「W9北 3,640（吹抜上部 H=2,950）」など）が1つも無い（02 の 2.3）")
+    if not path:
+        if no_rimen:
+            return ng, warn
+        if fk:
+            ng.append("66 吹抜のある住戸なのに立面図との照合が無い（吹抜の上部・セットバックの外壁を断面図・立面図と照らして拾い、"
+                      "方位ごとの面積を .data/立面照合.yaml に書く。02 の 2.3。照合できない案件は --no-rimen \"理由\"）")
+        else:
+            warn.append("67 立面図との照合が無い（.data/立面照合.yaml。外壁の拾い忘れに気づける。02 の 2.3）")
+        return ng, warn
+    try:
+        import yaml
+        d = yaml.safe_load(open(path, encoding="utf-8")) or {}
+    except Exception as e:
+        return ["67 立面照合を読めない（%s）" % e], warn
+    hou = d.get("方位") or {}
+    if not hou:
+        ng.append("67 立面照合に方位ごとの面積が無い（方位: 北: {立面: .., 拾い: ..}）")
+    for k, v in hou.items():
+        try:
+            r, h = float((v or {}).get("立面")), float((v or {}).get("拾い"))
+        except (TypeError, ValueError):
+            ng.append("67 立面照合の %s に 立面・拾い の数が無い" % k)
+            continue
+        tol = max(0.5, 0.02 * r)
+        if abs(r - h) > tol:
+            ng.append("67 %s の外皮の面積が立面図と合わない（立面 %.2f㎡・拾い %.2f㎡・差 %.2f㎡。吹抜の上部・セットバック・妻壁の拾い忘れか、高さの起点を確かめる。02 の 2.3）"
+                      % (k, r, h, h - r))
+    if fk:
+        fl = d.get("吹抜") or []
+        if not fl:
+            ng.append("66 吹抜のある住戸なのに、立面照合に吹抜の上部の外壁が書いていない（吹抜: - {場所: .., 上部の外壁: \"頁 行\"}）")
+        for x in fl:
+            if not str((x or {}).get("上部の外壁") or "").strip():
+                ng.append("66 吹抜「%s」の上部の外壁をどこで拾ったかが無い" % (x or {}).get("場所", "?"))
+    return ng, warn
 
 
 def height_label_checks(doc):
@@ -1654,6 +1785,8 @@ def main():
     ap.add_argument("--hito-pages", default="", help="人が手で作った頁（表紙込み。2-11 や 2,3,5）。頁ごとの点検から外し、印に残す")
     ap.add_argument("--no-stamp", action="store_true", help="点検OKの印を書かない（試験用）")
     ap.add_argument("--kyuseki", action="append", default=[], help="延床の求積図（壁芯）の PDF。頁を限るときは <PDF>::3,4（31。01 の【必須】87）")
+    ap.add_argument("--rimen", default="", help="立面図との照合（YAML。無ければ案件の .data/立面照合.yaml。66・67）")
+    ap.add_argument("--no-rimen", default="", help="立面図と照合できない案件の理由（66・67 を見ない）")
     ap.add_argument("--no-kyuseki", default="", help="求積図が無い案件の理由（書けば 31 を見ない。作業記録にも書く）")
     ap.add_argument("--追加の点検", dest="tsuika", action="append", default=[],
                     help="事務所だけの点検の .py（中に tenken(doc, pdf_path, args) を書き、(NG の一覧, 注意の一覧) を返す）。何度でも渡せる")
@@ -1842,6 +1975,14 @@ def main():
     ng += rule98_checks(doc)
     # 64. 空欄の札（拾い図に空欄を残さない）
     ng += blank_label_checks(doc)
+    # 65. 1階の床が GL より低いとき、外壁の高さは GL から（02 の 2.2）
+    _n65, _w65 = gl_origin_checks(doc)
+    ng += _n65
+    warn += _w65
+    # 68. 天井断熱なら、いちばん上の外壁は天井まで（02 の 2.2）
+    _n68, _w68 = ceiling_top_checks(doc) if a.type != "非住宅" else ([], [])
+    ng += _n68
+    warn += _w68
     # 60. 屋根・勾配の式の寸法が図の中にあるか（【必須】96。注意）
     warn += slope_dims_check(doc)
     # 33〜42. 相談役の確認項目（【必須】91）
@@ -1864,6 +2005,11 @@ def main():
             warn.append("床の寸法の候補（31）: %s" % "、".join(kw[:_LIM(12)]))
     elif has_floor and not a.no_kyuseki:
         ng.append("31 床・面積の頁があるのに --kyuseki（延床の求積図＝壁芯の PDF）を渡していない（求積図が無い案件は --no-kyuseki \"理由\"）")
+    # 66・67. 吹抜の上部・セットバックの外壁と立面図との照合（02 の 2.3）
+    if a.type != "仕様基準併用":
+        _n66, _w66 = rimen_checks(doc, a.rimen or case_rimen(a.pdf), a.no_rimen)
+        ng += _n66
+        warn += _w66
 
     # 5. 注釈を除いた絵が元図面の頁と同じ（3.6。注釈でない描き込みが混ざっていない）
     if a.base:

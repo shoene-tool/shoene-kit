@@ -3,7 +3,7 @@
 省エネ計算（拾い図・外皮計算・一次エネルギー計算・モデル建物法）を Claude で行う、Claude で操作できる専用プラグイン「省エネ計算 自動ツール」の配布所です（Claude Code に追加して使います）。
 配布元が独自に作ったもので、Anthropic 社の公式の製品や提携によるものではありません。
 今はベータ版（試しに使っていただく版）です。AI が作ったものは、必ず人が確かめてからお使いください。
-**ベータ版の間（2027 年 2 月 28 日まで）は、申し込みや手続きなしで、入れればそのまま使えます。**ベータ版の終わりのお知らせと有料版の案内を受け取りたいときは、ベータ版のお知らせの申し込みページ（https://shoeneseinou-sekkeisupport.com/pricing/license-key/）からお申し込みください（お問い合わせ：https://shoeneseinou-sekkeisupport.com/contact-us/）。
+**ベータ版の間（2027 年 2 月 28 日まで）は、申し込みや手続きなしで、入れればそのまま使えます。**ベータ版の終わりのお知らせと有料版の案内を受け取りたいときは、ベータ版のお知らせの申し込みページ（https://shoeneseinou-sekkeisupport.com/pricing/tool-start/）からお申し込みください（お問い合わせ：https://shoeneseinou-sekkeisupport.com/contact-us/）。
 
 入れ方：Claude Code の入力欄に、次の枠の中をそのまま貼って送ります（Claude が説明してから入れます）。
 ```
@@ -13,7 +13,7 @@
 2. claude plugin install shoene-kyotsu@shoene-kit を実行する（どのプランでも必ず入れる土台）。
 3. 私のプラン（住宅／非住宅／住宅＋非住宅）を選択肢で聞き、住宅は shoene-jutaku@shoene-kit、非住宅は shoene-hijutaku@shoene-kit、住宅＋非住宅は両方を claude plugin install で入れる。
 4. claude plugin list を実行して、入ったものと版を見せる。
-5. ベータ版の間（2027 年 2 月 28 日まで）は、申し込みや手続きなしでそのまま使えることを伝え、ベータ版の終わりのお知らせと有料版の案内を受け取りたいときは、ベータ版のお知らせの申し込みページ（https://shoeneseinou-sekkeisupport.com/pricing/license-key/）で申し込めると案内する。
+5. ベータ版の間（2027 年 2 月 28 日まで）は、申し込みや手続きなしでそのまま使えることを伝え、ベータ版の終わりのお知らせと有料版の案内を受け取りたいときは、ベータ版のお知らせの申し込みページ（https://shoeneseinou-sekkeisupport.com/pricing/tool-start/）で申し込めると案内する。
 終わったら、Claude のアプリを閉じて開き直し、「省エネの初回設定をして」と頼むよう教えてください。
 ```
 くわしくは `導入手順.md`。

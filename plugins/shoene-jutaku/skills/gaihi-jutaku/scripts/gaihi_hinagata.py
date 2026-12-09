@@ -1206,7 +1206,8 @@ def make(units=None, routes=None):
             for col, f in F.items():
                 put(wc, f"{col}{r}", f, box=True)
             for col in ("I", "J", "L", "P", "Q", "R", "S"):
-                wc[f"{col}{r}"].number_format = "0.00"
+                # 幅（I）・高さ（J）・長さ（S）は入れた桁まで出す（1.675 を 1.68 に丸めて見せると、面積・開口部リストと合わなく見える）
+                wc[f"{col}{r}"].number_format = "0.00#" if col in ("I", "J", "S") else "0.00"
         wc.conditional_formatting.add(f"AI{N0}:AI{N1}", CellIsRule(operator="equal", formula=['"×"'], fill=HDR))
         wc.conditional_formatting.add("V4", CellIsRule(operator="greaterThan", formula=["0"], fill=HDR))
         for r in (3, 4, 5, 6):

@@ -4,7 +4,7 @@
 
 使い方：
   python -I check_hiroi_all.py <拾い図.pdf> --base <元図面_グレースケール.pdf> [--base <2つ目>] \
-      [--type 戸建|共同住宅|非住宅|複合|仕様基準併用] [--final] [--no-shukei] [--prev <前の版の拾い図.pdf>] [--allow-pages 12,13] [--png <画像のフォルダ>]
+      [--type 戸建|共同住宅|非住宅|複合|仕様基準併用] [--final] [--no-shukei] [--prev <前の版の拾い図.pdf>] [--allow-pages 12,13] [--hito-pages 2-11] [--png <画像のフォルダ>]
   --base   ：下絵にしたグレースケール版（複数可）。注釈を除いた絵がどれかの頁と同じかを見る。
   --type   ：要る頁の種類を見る（下の REQUIRED）。仕様基準併用＝外皮は仕様基準・一次エネは計算。外皮の面積は拾わないので高さの頁は要らない。
              部位の種類（断熱の仕様）・居室・床面積と開放部分の頁は要る。
@@ -12,6 +12,9 @@
   --no-shukei：集計表を作らない道（拾う値から計算の入力表を直接作る）。--final でも「集計表が末尾に無い」を見ない。
   --prev   ：前の版。頁の数・大きさが大きく変わっていないか（白紙の頁・フォントの膨らみ）。
   --allow-pages：元図面と合わなくてよい頁（CAD を焼き込んだ頁など）。頁は表紙込みで数える。
+  --hito-pages：人が手で作った頁（このツールで描いていない頁。2-11 や 2,3,5 の形・表紙込み）。作者・線の太さ・--kyuseki などの
+             頁ごとの点検から外し、元図面との照合もしない。外した NG の数は「人が作った頁で外した」と出し、点検OKの印にも頁を残す。
+             頁の数・頁の種類（4）・ファイルの大きさなど、PDF 全体の点検は外さない。
   頁の番号は、納品の PDF の頁（表紙込み）で出す。1枚目が表紙なら外して読み、番号に PAGE_OFFSET を足す。
   NG が1つでもあれば終了コード 1（「できた」と言わずに直す）。注意は数えない（見て判断する）。
   NG が無く、拾い図が案件の【AI出力】05_拾い図 の中にあれば、案件の .data/拾い図点検OK.json に MD5 の印を書く。
@@ -1510,7 +1513,79 @@ def diff(a, b):
     return sum(abs(x - y) for x, y in zip(a[2], b[2])) / len(a[2])
 
 
-def stamp_ok(pdf, with_base, final, kind=None):
+def parse_pages(text):
+    """「2-11」「2,3,5」「2-4,7」を頁の番号の集まりにする（表紙込み）。"""
+    out = set()
+    for part in (text or "").replace("、", ",").split(","):
+        part = part.strip().replace("〜", "-").replace("～", "-")
+        if not part:
+            continue
+        if "-" in part:
+            x, y = part.split("-", 1)
+            out |= set(range(int(x), int(y) + 1))
+        else:
+            out.add(int(part))
+    return out
+
+
+def pages_text(pages):
+    """頁の集まりを「2-11」「2,5」の形にする。"""
+    ps, out = sorted(pages), []
+    i = 0
+    while i < len(ps):
+        j = i
+        while j + 1 < len(ps) and ps[j + 1] == ps[j] + 1:
+            j += 1
+        out.append(str(ps[i]) if i == j else "%d-%d" % (ps[i], ps[j]))
+        i = j + 1
+    return ",".join(out)
+
+
+_HEAD_PG = re.compile(r"^(?:p([0-9]+)|頁 ?([0-9]+)[：\s])")
+_ITEM_PG = re.compile(r"^(?:p|頁 ?)([0-9]+)")
+_SPLIT_PG = re.compile(r"(?:、|・)(?=(?:p|頁 ?)[0-9]+)")
+_MORE = re.compile(r"\s*ほか(?:\s*[0-9]+\s*件)?\s*$")
+HITO = set()        # --hito-pages（表紙込み）。あるときは、まとめた行の項目を切り詰めない（外したあとの残りを正しく数えるため）
+
+
+def _LIM(n):
+    """まとめた行に並べる項目の数。--hito-pages のときは切り詰めない。"""
+    return 10 ** 6 if HITO else n
+
+
+def drop_pages(msgs, pages):
+    """頁の番号（表紙込み）が pages の NG・注意を外す。まとめた行（「…: p3 …、頁5 …」）は項目ごとに外す。(残り, 外した数) を返す。
+    切り詰めた行（末尾が「ほか」）は、見えない項目がほかの頁かもしれないので、全部外れても行を残す。"""
+    keep, gone = [], 0
+    for m in msgs:
+        mm = _HEAD_PG.match(m)
+        if mm:
+            if int(mm.group(1) or mm.group(2)) in pages:
+                gone += 1
+            else:
+                keep.append(m)
+            continue
+        cut = re.search(r": |：", m)
+        if not cut:
+            keep.append(m)
+            continue
+        head, body = m[:cut.end()], m[cut.end():]
+        more = _MORE.search(body)
+        tail = more.group(0) if more else ""
+        if more:
+            body = body[:more.start()]
+        items = _SPLIT_PG.split(body)
+        if not _ITEM_PG.match(items[0]):
+            keep.append(m)
+            continue
+        rest = [it for it in items if not (_ITEM_PG.match(it) and int(_ITEM_PG.match(it).group(1)) in pages)]
+        gone += len(items) - len(rest)
+        if rest or tail:
+            keep.append(head + "、".join(rest) + (tail if rest else "（切り詰めた残りの項目。--hito-pages の頁以外かを見る）"))
+    return keep, gone
+
+
+def stamp_ok(pdf, with_base, final, kind=None, hito=(), hito_ng=0):
     """拾い図の PDF が 【AI出力】05_拾い図 の中なら、案件の .data/拾い図点検OK.json に MD5 を書く（NG が無いときだけ呼ぶ）。"""
     import hashlib, json, time
     full = os.path.abspath(pdf)
@@ -1528,6 +1603,10 @@ def stamp_ok(pdf, with_base, final, kind=None):
     except Exception:
         rec = {}
     rec[os.path.basename(full)] = {"md5": md5, "time": time.strftime("%Y-%m-%d %H:%M"), "base": with_base, "final": final, "type": kind}
+    if hito:   # 人が作った頁は点検から外した（その頁の NG の数も残す。人が目で見る）
+        rec[os.path.basename(full)]["hito_pages"] = sorted(hito)
+        rec[os.path.basename(full)]["hito_pages_ng"] = hito_ng
+        rec[os.path.basename(full)]["note"] = "人が作った頁 %s は点検から外した" % pages_text(hito)
     json.dump(rec, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print("点検OKの印を書いた：", path)
 
@@ -1541,6 +1620,7 @@ def main():
     ap.add_argument("--no-shukei", action="store_true")
     ap.add_argument("--prev")
     ap.add_argument("--allow-pages", default="")
+    ap.add_argument("--hito-pages", default="", help="人が手で作った頁（表紙込み。2-11 や 2,3,5）。頁ごとの点検から外し、印に残す")
     ap.add_argument("--no-stamp", action="store_true", help="点検OKの印を書かない（試験用）")
     ap.add_argument("--kyuseki", action="append", default=[], help="延床の求積図（壁芯）の PDF。頁を限るときは <PDF>::3,4（31。01 の【必須】87）")
     ap.add_argument("--no-kyuseki", default="", help="求積図が無い案件の理由（書けば 31 を見ない。作業記録にも書く）")
@@ -1551,29 +1631,33 @@ def main():
     ng, warn = [], []
     doc = skip_cover(fitz.open(a.pdf), set_offset=True)
     allow = {int(x) - PAGE_OFFSET for x in a.allow_pages.split(",") if x.strip()}   # --allow-pages は表紙込みの頁
+    hito = parse_pages(a.hito_pages)                       # 表紙込みの頁
+    HITO.clear()
+    HITO.update(hito)
+    allow |= {p - PAGE_OFFSET for p in hito}               # 人が作った頁は元図面と照らさない
 
     # 1. 下絵がグレースケール（【必須】グレースケール・3.6）
     for b in a.base:
         bad = hl.color_pages(fitz.open(b))
         if bad:
             ng.append("元図面に色が残る頁（グレースケール版を作る）: %s %s" % (os.path.basename(b), bad[:10]))
-    bad = hl.color_pages(doc)
+    bad = [t for t in hl.color_pages(doc) if t[0] + PAGE_OFFSET not in hito]
     if bad:
         ng.append("拾い図の下絵に色が残る頁: %s" % bad[:10])
     if not a.base:
         warn.append("--base を渡していないので、注釈を除いた絵と元図面の照合をしていない")
 
     # 2. 線の太さ・作者・コメント・拾い表の頁・題名（3.3b・【必須】25・21）
-    bad = [(t[0] + PAGE_OFFSET,) + tuple(t[1:]) for t in hl.check_widths(doc)]   # 頁は表紙込み
+    bad = [(t[0] + PAGE_OFFSET,) + tuple(t[1:]) for t in hl.check_widths(doc) if t[0] + PAGE_OFFSET not in hito]   # 頁は表紙込み
     if bad:
-        ng.append("3.3b に無い線の太さ: %s%s" % (bad[:10], " ほか" if len(bad) > 10 else ""))
-    bad = [(t[0] + PAGE_OFFSET,) + tuple(t[1:]) for t in hl.check_comments(doc)]
+        ng.append("3.3b に無い線の太さ: %s%s" % (bad[:10], " ほか" if len(bad) > _LIM(10) else ""))
+    bad = [(t[0] + PAGE_OFFSET,) + tuple(t[1:]) for t in hl.check_comments(doc) if t[0] + PAGE_OFFSET not in hito]
     if bad:
         ng.append("作者が決めた名前（環境変数 HIROI_AUTHOR）でない・コメント・ポップアップ: %s" % bad[:10])
-    bad = [p + PAGE_OFFSET for p in hl.table_pages(doc)]
+    bad = [p + PAGE_OFFSET for p in hl.table_pages(doc) if p + PAGE_OFFSET not in hito]
     if bad:
         ng.append("「拾い表」の頁が入っている（拾い表は .data{B}途中 に）: 頁 %s".replace("{B}", chr(92)) % bad)
-    bad = [p + PAGE_OFFSET for p in hl.title_missing(doc) if not sheet_kind(doc[p - 1])]
+    bad = [p + PAGE_OFFSET for p in hl.title_missing(doc) if not sheet_kind(doc[p - 1]) and p + PAGE_OFFSET not in hito]
     if bad:
         ng.append("題名（14pt 以上）が四隅に無い頁: %s" % bad)
 
@@ -1619,16 +1703,16 @@ def main():
     # 7・8. 壁の頁の開口部の寸法（【必須】48・68）・名前と式の（ ）書き（49・39）
     oh, ph = paren_and_opening(doc)
     if oh:
-        ng.append("7 壁の頁の開口部に寸法がある（【必須】48・68：壁の頁には開口部の寸法も番号の札も書かない）: %s%s" % (oh[:8], " ほか" if len(oh) > 8 else ""))
+        ng.append("7 壁の頁の開口部に寸法がある（【必須】48・68：壁の頁には開口部の寸法も番号の札も書かない）: %s%s" % (oh[:8], " ほか" if len(oh) > _LIM(8) else ""))
     if ph:
         warn.append("8 （ ）書きの候補 %d 件（【必須】49・39。場所の説明・室名の書き足しなら消す）: %s%s"
-                    % (len(ph), "、".join(ph[:12]), " ほか" if len(ph) > 12 else ""))
+                    % (len(ph), "、".join(ph[:_LIM(12)]), " ほか" if len(ph) > _LIM(12) else ""))
 
     # 9. 備考の項目が文で終わっている（54）
     bs = bikou_sentences(doc)
     if bs:
         warn.append("9 備考の項目が文で終わっている候補 %d 件（【必須】54：「未算入」「（矩計図参照）」のように何をしたかで止める）: %s%s"
-                    % (len(bs), "、".join(bs[:12]), " ほか" if len(bs) > 12 else ""))
+                    % (len(bs), "、".join(bs[:_LIM(12)]), " ほか" if len(bs) > _LIM(12) else ""))
 
     # 10. テラス・バルコニーなどの上下（開放部分の頁と照らした印）
     tu = terrace_updown(doc)
@@ -1639,51 +1723,51 @@ def main():
     fl = formula_lines(doc)
     if fl:
         ng.append("11 面積の式の箱が決まった形でない（44 の改行の形：名前／1項ずつ改行（行末に＋）／＝合計か、96 の1行の形：凡例名 計算式＝答え。【必須】44・96）: %s%s"
-                  % ("、".join(fl[:8]), " ほか" if len(fl) > 8 else ""))
+                  % ("、".join(fl[:_LIM(8)]), " ほか" if len(fl) > _LIM(8) else ""))
     fd = formula_dims_in_drawing(doc)
     if fd:
-        warn.append("11b 式の項の寸法が図の中に見当たらない（図の中の各長方形に寸法を書く。元図面の寸法なら赤枠）: %s" % "、".join(fd[:8]))
+        warn.append("11b 式の項の寸法が図の中に見当たらない（図の中の各長方形に寸法を書く。元図面の寸法なら赤枠）: %s" % "、".join(fd[:_LIM(8)]))
     lw, lo, lh = annot_layout(doc)
     if lw:
         warn.append("11c 文字の箱の行が箱の幅より長い（ビューアで折り返す。箱を広げるか言葉を短く。11c）: %s%s"
-                    % ("、".join(lw[:8]), " ほか" if len(lw) > 8 else ""))
+                    % ("、".join(lw[:_LIM(8)]), " ほか" if len(lw) > _LIM(8) else ""))
     if lo:
         ng.append("20〜25 文字の箱どうしが重なる（重ねない。混みあうときは引出線で離す。【必須】73・75）: %s%s"
-                    % ("、".join(lo[:8]), " ほか" if len(lo) > 8 else ""))
+                    % ("、".join(lo[:_LIM(8)]), " ほか" if len(lo) > _LIM(8) else ""))
     op = off_page(doc)
     if op:
         ng.append("25b 注釈が頁の外へはみ出す（頁を分けるか箱を小さく）: %s%s"
-                  % ("、".join(op[:8]), " ほか %d 件" % (len(op) - 8) if len(op) > 8 else ""))
+                  % ("、".join(op[:_LIM(8)]), " ほか %d 件" % (len(op) - 8) if len(op) > _LIM(8) else ""))
     if lh:   # NG（〜と～・斜めの札をそろえて、本当に隠す所だけが出るようにした）
         ng.append("11c 札が元図面の文字・寸法を隠す（隠さない所へずらし、離れたら引出線。11c）: %s%s"
-                    % ("、".join(lh[:10]), " ほか %d 件" % (len(lh) - 10) if len(lh) > 10 else ""))
+                    % ("、".join(lh[:_LIM(10)]), " ほか %d 件" % (len(lh) - 10) if len(lh) > _LIM(10) else ""))
     ma = mark_alignment(doc)
     if ma:
         ng.append("12 参照数値の赤枠が数字からずれている（hl.word_boxes の枠で描く。逆向きの文字に注意）: %s%s"
-                  % ("、".join(ma[:8]), " ほか" if len(ma) > 8 else ""))
+                  % ("、".join(ma[:_LIM(8)]), " ほか" if len(ma) > _LIM(8) else ""))
 
     # 13〜19. 見た目の決まり（【必須】59〜70）と熱橋の長さの二重計上（02 の 2.9）
     cng, cwarn = hl.checkback_59_70(doc)
     c2, w2 = hl.checkback_72_80(doc)      # 20・22〜25. 【必須】72〜80（CAD求積の説明の枠・床の種類の札・説明の箱の数・白地・住戸の色）
     cng, cwarn = cng + c2, cwarn + w2
     if cng:
-        ng.append("13〜25 見た目の決まりの形でない（【必須】59〜80・熱橋は 02 の 2.9）: %s%s" % ("、".join(cng[:12]), " ほか %d 件" % (len(cng) - 12) if len(cng) > 12 else ""))
+        ng.append("13〜25 見た目の決まりの形でない（【必須】59〜80・熱橋は 02 の 2.9）: %s%s" % ("、".join(cng[:_LIM(12)]), " ほか %d 件" % (len(cng) - 12) if len(cng) > _LIM(12) else ""))
     if cwarn:
-        warn.append("13〜25 見た目の決まりの候補（目で見て判断。【必須】59〜80）: %s%s" % ("、".join(cwarn[:12]), " ほか" if len(cwarn) > 12 else ""))
+        warn.append("13〜25 見た目の決まりの候補（目で見て判断。【必須】59〜80）: %s%s" % ("、".join(cwarn[:_LIM(12)]), " ほか" if len(cwarn) > _LIM(12) else ""))
 
     # 26〜29. 面積・高さの頁の見た目（【必須】82〜85・89）
     eng, ewarn = checkback_1208b(doc)
     if eng:
-        ng.append("26〜29 面積・高さの頁の見た目（【必須】82〜85）: %s%s" % ("、".join(eng[:12]), " ほか %d 件" % (len(eng) - 12) if len(eng) > 12 else ""))
+        ng.append("26〜29 面積・高さの頁の見た目（【必須】82〜85）: %s%s" % ("、".join(eng[:_LIM(12)]), " ほか %d 件" % (len(eng) - 12) if len(eng) > _LIM(12) else ""))
     if ewarn:
-        warn.append("26〜29 面積・高さの頁の見た目の候補: %s" % "、".join(ewarn[:12]))
+        warn.append("26〜29 面積・高さの頁の見た目の候補: %s" % "、".join(ewarn[:_LIM(12)]))
     # 30. 寸法の札の引出線（【必須】86）・32. 引出線の交差（90）
     lc = leaders_check(doc)
     if lc:
-        ng.append("引出線（30。【必須】86）: %s%s" % ("、".join(lc[:12]), " ほか %d 件" % (len(lc) - 12) if len(lc) > 12 else ""))
+        ng.append("引出線（30。【必須】86）: %s%s" % ("、".join(lc[:_LIM(12)]), " ほか %d 件" % (len(lc) - 12) if len(lc) > _LIM(12) else ""))
     xc = leader_cross_check(doc)
     if xc:
-        ng.append("引出線の交差（32。【必須】90）: %s%s" % ("、".join(xc[:12]), " ほか %d 件" % (len(xc) - 12) if len(xc) > 12 else ""))
+        ng.append("引出線の交差（32。【必須】90）: %s%s" % ("、".join(xc[:_LIM(12)]), " ほか %d 件" % (len(xc) - 12) if len(xc) > _LIM(12) else ""))
     # 事務所だけの点検（--追加の点検 <.py>）。一般の点検に足すだけで、一般の点検は外せない
     for tp in a.tsuika:
         try:
@@ -1699,7 +1783,7 @@ def main():
     # 43. 引出線がほかのテキストボックスの上を通らない（【必須】92）
     oc = leader_over_text_check(doc)
     if oc:
-        ng.append("引出線がテキストボックスの上を通る（43。【必須】92）: %s%s" % ("、".join(oc[:12]), " ほか %d 件" % (len(oc) - 12) if len(oc) > 12 else ""))
+        ng.append("引出線がテキストボックスの上を通る（43。【必須】92）: %s%s" % ("、".join(oc[:_LIM(12)]), " ほか %d 件" % (len(oc) - 12) if len(oc) > _LIM(12) else ""))
     # 45〜47. 頁の組み立てと札の書き方（【必須】93）
     for m_ in page_layout_checks(doc, warn):
         ng.append(m_)
@@ -1726,9 +1810,9 @@ def main():
     # 33〜42. 相談役の確認項目（【必須】91）
     sn, sw = soudan_1208(doc, a.pdf, a.type)
     if sn:
-        ng.append("相談役の確認項目（33〜42。【必須】91）: %s%s" % ("、".join(sn[:12]), " ほか %d 件" % (len(sn) - 12) if len(sn) > 12 else ""))
+        ng.append("相談役の確認項目（33〜42。【必須】91）: %s%s" % ("、".join(sn[:_LIM(12)]), " ほか %d 件" % (len(sn) - 12) if len(sn) > _LIM(12) else ""))
     if sw:
-        warn.append("相談役の確認項目の候補（33〜42）: %s" % "、".join(sw[:12]))
+        warn.append("相談役の確認項目の候補（33〜42）: %s" % "、".join(sw[:_LIM(12)]))
     # 31. 床の寸法と延床の求積図（壁芯）（【必須】87）
     has_floor = any((("床" in _title_of(doc, pg_)) or ("面積" in _title_of(doc, pg_))) for pg_ in doc)
     if a.kyuseki:
@@ -1738,9 +1822,9 @@ def main():
             ks.append((path, {int(x) for x in pp.split(",") if x.strip()} or None))
         kn, kw = kabeshin_check(doc, ks)
         if kn:
-            ng.append("床の寸法が延床の求積図（壁芯）とそろわない（31。【必須】87）: %s" % "、".join(kn[:12]))
+            ng.append("床の寸法が延床の求積図（壁芯）とそろわない（31。【必須】87）: %s" % "、".join(kn[:_LIM(12)]))
         if kw:
-            warn.append("床の寸法の候補（31）: %s" % "、".join(kw[:12]))
+            warn.append("床の寸法の候補（31）: %s" % "、".join(kw[:_LIM(12)]))
     elif has_floor and not a.no_kyuseki:
         ng.append("31 床・面積の頁があるのに --kyuseki（延床の求積図＝壁芯の PDF）を渡していない（求積図が無い案件は --no-kyuseki \"理由\"）")
 
@@ -1782,6 +1866,11 @@ def main():
         print("  %2d  %s" % (i + 1 + PAGE_OFFSET, t or "（題名なし）"))
     ng[:] = [_pg(x) for x in ng]
     warn[:] = [_pg(x) for x in warn]
+    hito_ng = hito_warn = 0
+    if hito:
+        ng[:], hito_ng = drop_pages(ng, hito)
+        warn[:], hito_warn = drop_pages(warn, hito)
+        print("人が作った頁で外した（--hito-pages %s）：NG %d 件・注意 %d 件" % (pages_text(hito), hito_ng, hito_warn))
     for w in warn:
         print("注意", w)
     if ng:
@@ -1796,7 +1885,7 @@ def main():
     try:
         # 印は全部の点検（--base と --type あり）をしたときだけ書く
         if a.base and a.type and not a.no_stamp:
-            stamp_ok(a.pdf, True, a.final, a.type)
+            stamp_ok(a.pdf, True, a.final, a.type, hito, hito_ng)
         elif not a.no_stamp:
             print("（--base と --type が無いので点検OKの印は書かない）")
     except Exception as e:  # 印が書けなくても点検の結果は変えない

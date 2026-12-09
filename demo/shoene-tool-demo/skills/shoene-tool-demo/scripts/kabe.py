@@ -895,7 +895,7 @@ def draw_houi(dr, spec, rows):
     o = (cx, cy)
     nt = (o[0] + R * math.sin(math.radians(north)), o[1] - R * math.cos(math.radians(north)))
     dr.polyline([o, nt], RED, 1.5, subject="真北")
-    dr.text(nt[0] + 3, nt[1] - 12, "真北", RED, TEXT_SIZE, border=0, bg=False, subject="真北")
+    obst_r, obst_p = [], [(o[0] + (nt[0] - o[0]) * j / 12, o[1] + (nt[1] - o[1]) * j / 12) for j in range(13)]
     for k, (az, rs) in enumerate(sorted(groups.items())):
         sc = (north + az) % 360
         tip = (o[0] + R * 0.95 * math.sin(math.radians(sc)), o[1] - R * 0.95 * math.cos(math.radians(sc)))
@@ -908,6 +908,27 @@ def draw_houi(dr, spec, rows):
         lx = tip[0] + ex * (lw / 2 + 4) - lw / 2
         ly = tip[1] + ey * (lh / 2 + 4) - lh / 2
         dr.text(lx, ly, lab, BLUE, TEXT_SIZE, border=0, bg=False, subject="方位")
+        obst_r.append((lx, ly, lx + lw, ly + lh))
+        obst_p.extend([(o[0] + (tip[0] - o[0]) * j / 12, o[1] + (tip[1] - o[1]) * j / 12) for j in range(13)])
+        obst_p.extend(arc_pts(o, ra, north, sc, 90))
+    # 「真北」の字：線のそばの候補から、矢印・円弧・方位の字に重ならない所に置く（「北 4.2°」と重ねない）
+    nlw, nlh = dr.text_size("真北", TEXT_SIZE)
+    ux, uy = math.sin(math.radians(north)), -math.cos(math.radians(north))
+    lx_, ly_ = uy, -ux   # 線の左（反時計回り）の側
+    cand = []
+    for rr, side in ((0.6, 1), (1.0, 1), (1.0 + (nlh + 6) / R, 0), (1.05, -1), (0.35, 1), (1.3, 1), (1.3, -1)):
+        off = (nlw / 2 + 5) if side else 0
+        cx_ = o[0] + rr * R * ux + side * lx_ * off
+        cy_ = o[1] + rr * R * uy + side * ly_ * off
+        cand.append((cx_ - nlw / 2, cy_ - nlh / 2))
+
+    def _free(x0, y0):
+        x1, y1 = x0 + nlw, y0 + nlh
+        if any(x0 - 2 <= px <= x1 + 2 and y0 - 2 <= py <= y1 + 2 for px, py in obst_p):
+            return False
+        return not any(x0 < r[2] and r[0] < x1 and y0 < r[3] and r[1] < y1 for r in obst_r)
+    nx, ny = next((c for c in cand if _free(*c)), cand[0])
+    dr.text(nx, ny, "真北", RED, TEXT_SIZE, border=0, bg=False, subject="真北")
     # 方位の表
     lines = ["方位の表（真北から時計回り・壁の外向き）"]
     for az, rs in sorted(groups.items()):

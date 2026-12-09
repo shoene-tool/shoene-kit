@@ -176,6 +176,21 @@ def apply_shitei(sh, ref=""):
     return (fixed, rt), text
 
 
+def shitei_stop(sh, res):
+    """仕様基準の指定なのに、下見で合わない（不適合）・値が足りない（確認）とき、担当に知らせる文。進めてよければ空。"""
+    rt = str(sh.get("仕様基準のルート") or "").strip()
+    look = [rt] if rt in ROUTES else list(ROUTES)
+    got = [res.get(r) for r in look]
+    if "適合" in got:
+        return ""
+    pdfs = "・".join(f"仕様基準_{r}.pdf" for r in look)
+    if "確認" in got or "" in got or None in got:
+        return ("仕様基準の指定ですが、値が足りず仕様基準に合うかを確かめられません。足りない値を仕様書・矩計図・建具表で埋めてから、もう一度判定します"
+                f"（図面に無ければ設計者様への確かめに入れる。どの値かは .data/仕様基準の下見/ の {pdfs} の「未入力」の行）")
+    return ("仕様基準の指定ですが、仕様基準に合わない部位があります（.data/仕様基準の下見/ の " + pdfs + " の「否」の行）。"
+            "設計者様に改善の案（3 つ）を出すか、性能基準で計算するかを担当の方が決めてください")
+
+
 def shitei_only(case, d, sh, write):
     route, text = apply_shitei(sh)
     out = os.path.join(case, OUT)
@@ -201,6 +216,11 @@ def hantei(case, write=True, run=None):
     if fixed and fixed not in ("性能", "仕様"):
         sys.exit("指定: の ルート は 性能 か 仕様")
     pr = problems(d)
+    if pr and fixed == "仕様":
+        print("入力の足りない所:")
+        for x in pr:
+            print("  " + x)
+        sys.exit("仕様基準の指定でも、仕様基準に合うかを確かめてから進める（足りない所を埋めてから判定する。推測で埋めない）")
     if pr and fixed:
         rec = shitei_only(case, d, sh, write)
         print("（下見の入力が足りないので判定はしていない：" + "・".join(pr) + "）")
@@ -226,6 +246,13 @@ def hantei(case, write=True, run=None):
         vals = gk.pdf(x, os.path.join(out, f"仕様基準_{r}.pdf"), True)
         res[r] = next((v.get("判定", "") for v in vals if v.get("ルート") is not None), "")
     route, text = decide(res)
+    stop = shitei_stop(sh, res) if fixed == "仕様" else ""
+    if stop:
+        json.dump({"日": f"{datetime.datetime.now():%Y-%m-%d %H:%M}", "判定": res, "外皮ルート": "", "仕様基準のルート": "", "文": stop},
+                  open(os.path.join(out, "結果.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        note(case, stop)
+        print("判定：" + "・".join(f"{r} {res.get(r) or '—'}" for r in ROUTES))
+        sys.exit("止めた：" + stop)
     if fixed:
         route, text = apply_shitei(sh, text)
     rec = {"日": f"{datetime.datetime.now():%Y-%m-%d %H:%M}", "判定": res, "外皮ルート": route[0] if route else "",

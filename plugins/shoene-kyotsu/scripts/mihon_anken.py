@@ -74,7 +74,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     work = os.path.abspath(a.work)
     if not os.path.isdir(os.path.join(work, "省エネ設定")):
-        print("NG 作業フォルダ（省エネ設定 のあるフォルダ）を渡す")
+        print("NG 作業フォルダ（初回設定をしたフォルダ）を渡す")
         return 2
     case = os.path.join(work, "担当", a.name, "案件", CASE)
     src = os.path.join(work, "担当", a.name, "練習_元資料")

@@ -29,7 +29,8 @@ def is_work_folder():
 
 def license_part():
     if not is_work_folder():
-        say("【省エネ】この場所は省エネの作業フォルダではない（省エネ設定/ が無い）。初回なら shoene-setup スキルで設定する。")
+        say("【省エネ】この場所は省エネの作業フォルダではない（省エネ設定/ が無い）。初回なら shoene-setup スキルで設定する。"
+            "利用者には「ここはまだ初回設定をしていないフォルダです」とだけ伝える（フォルダ名・スキル名は出さない）。")
         return
     r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "license_check.py"), WORK], capture_output=True, timeout=30)
     say(r.stdout.decode("utf-8", "replace").strip())
@@ -226,7 +227,7 @@ def update_part():
 
 def hide_protected():
     """作業フォルダの中の、書き換えると作業が止まるもの（ライセンスキー・役割ファイル）の入ったフォルダと、
-    人が開かなくてよいフォルダ（.obsidian・担当/<名前>/.data）を、
+    人が開かなくてよいフォルダ（.obsidian・担当/<名前>/.data・ツールの設定のフォルダ「省エネ設定」）を、
     Windows の隠しフォルダにする（誤って触らないように）。中身は変えないので、改ざん検知には影響しない。
     ファイルではなくフォルダに印を付ける（隠しファイルは上書きできないことがあるため）。"""
     if os.name != "nt":
@@ -245,7 +246,10 @@ def hide_protected():
         new = os.path.join(prot, "ライセンス.txt")
         if os.path.exists(old) and not os.path.exists(new):
             os.replace(old, new)  # 前の場所にあれば隠しフォルダへ移す
-        targets += [prot, os.path.join(WORK, ".claude"), os.path.join(WORK, ".obsidian")]
+        # 省エネ設定：お客様が開かなくてよい設定のフォルダ（中の一覧は Claude がアプリの横に開いて見せる）。
+        # 名前を変えると道具の直しが広くなるので、名前はそのままで隠すだけ（Dropbox は隠し属性を運ばないので、起動のたびに付ける）。
+        # 作業フォルダの約束（CLAUDE.md）は直下に置かず、この隠しフォルダ .claude の中に置く（move_claude_md）。
+        targets += [prot, os.path.join(WORK, ".claude"), os.path.join(WORK, ".obsidian"), os.path.join(WORK, "省エネ設定")]
         tanto = os.path.join(WORK, "担当")
         for name in (os.listdir(tanto) if os.path.isdir(tanto) else []):
             old = os.path.join(tanto, name, "記憶")
@@ -256,9 +260,34 @@ def hide_protected():
                 except OSError:
                     pass
             targets.append(new)
-    for t in targets:
-        if os.path.isdir(t):
+    if is_work_folder():
+        targets += dot_dirs(WORK)
+    for t in dict.fromkeys(targets):
+        if os.path.isdir(t) and not getattr(os.stat(t), "st_file_attributes", 0) & 2:
             subprocess.run(["attrib", "+h", t], capture_output=True, timeout=10, creationflags=0x08000000)
+
+
+def dot_dirs(work, depth=5):
+    """作業フォルダの直下と、担当者・案件フォルダの中にある、点で始まるフォルダ（.obsidian・.claude・.data など。
+    ツールが作ったものも、あとからお客様の道具が作ったものも）。Windows では点で始まる名前でも隠しにならないため、
+    起動のたびに隠しの印を付ける（2026-12-09 担当の指摘）。点で始まるフォルダの中と、深い所（depth より下）は見ない。"""
+    out = []
+    stack = [(work, 0)]
+    while stack:
+        d, n = stack.pop()
+        try:
+            names = os.listdir(d)
+        except OSError:
+            continue
+        for name in names:
+            p = os.path.join(d, name)
+            if not os.path.isdir(p) or os.path.islink(p):
+                continue
+            if name.startswith("."):
+                out.append(p)
+            elif n + 1 < depth:
+                stack.append((p, n + 1))
+    return out
 
 
 def allow_plugin_read():
@@ -288,7 +317,23 @@ def allow_plugin_read():
     os.replace(tmp, p)
 
 
+def move_claude_md():
+    """前の版が作業フォルダの直下に置いた CLAUDE.md を、隠しフォルダの .claude の中へ移す（消さない）。
+    直下だとお客様の画面にメモのように見えるため。ひな形を入れ直すのは初回設定だけ（ここでは移すだけ）。"""
+    if not is_work_folder():
+        return
+    sys.path.insert(0, HERE)
+    import claude_md
+    r = claude_md.move_old(WORK)
+    if r:
+        say("【作業フォルダの約束】" + r + "。この会話では .claude/CLAUDE.md を読んでから進める（利用者には伝えなくてよい）。")
+
+
 def main():
+    try:
+        move_claude_md()
+    except Exception:
+        pass
     try:
         hide_protected()
     except Exception:
@@ -306,6 +351,12 @@ def main():
     except Exception:
         pass
     katachi_part()
+    if is_work_folder():
+        say(NAIBU)
+
+
+NAIBU = ("（Claude へ：この知らせの中のファイル名・フォルダ名・スキル名・道具名・パスは利用者に出さず、"
+         "何をするか・何が分かったかで言い直して伝える。shoene-kihon の「報告のしかた」）")
 
 
 if __name__ == "__main__":

@@ -152,6 +152,6 @@ if os.path.exists(cfg):
             else:
                 show(False, f"{key}：" + (f"{m.group(1)} が見つからない" if m and "ここに" not in m.group(1) else "場所が 環境設定.md にまだ書かれていない"))
 else:
-    print("（環境設定.md が見つからないので、アプリの場所は確かめていない）")
+    print("（設定のファイルが見つからないので、アプリの場所は確かめていない）")
 
 print("結果:", "そろっています" if ok_all else "NG の項目を直してください")

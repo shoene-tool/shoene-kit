@@ -84,6 +84,11 @@ MD_BEGIN = "<!-- 省エネ計算 自動ツール ここから（取り外すと�
 MD_END = "<!-- 省エネ計算 自動ツール ここまで -->"
 
 
+def claude_mds(work):
+    """ツールの指示がありうる CLAUDE.md（今の置き場の .claude/CLAUDE.md と、前の版の直下）。"""
+    return [os.path.join(work, ".claude", "CLAUDE.md"), os.path.join(work, "CLAUDE.md")] if work else []
+
+
 def md_strip(md):
     """CLAUDE.md の区切りの印の間（ツールの指示）だけを消す。消したら True。お客様の分はそのまま残す。"""
     try:
@@ -107,12 +112,12 @@ def removal_plan(work):
     go, keep = [], []
     if work and os.path.isdir(os.path.join(work, "省エネ設定")):
         go.append(os.path.join(work, "省エネ設定"))  # 設定・社員一覧・ライセンスキー・改善メモ
-        md = os.path.join(work, "CLAUDE.md")
-        try:
-            if open(md, encoding="utf-8-sig").readline().strip() == CLAUDE_MD_HEAD:
-                go.append(md)
-        except OSError:
-            pass
+        for md in claude_mds(work):
+            try:
+                if open(md, encoding="utf-8-sig").readline().strip() == CLAUDE_MD_HEAD:
+                    go.append(md)
+            except OSError:
+                pass
         go += sorted(glob.glob(os.path.join(work, ".claude", "agents", "shoene-*.md")))
         tanto = os.path.join(work, "担当")
         for name in (sorted(os.listdir(tanto)) if os.path.isdir(tanto) else []):
@@ -207,9 +212,9 @@ def remove_all(argv):
         say("【取り外しの一覧】次をごみ箱へ移し（あとで戻せます）、省エネのプラグインと配布所の登録を外す：")
         for p in go:
             say("  消す：" + p)
-        md = os.path.join(work, "CLAUDE.md") if work else ""
-        if md and md not in go and os.path.exists(md) and MD_BEGIN in open(md, encoding="utf-8-sig").read():
-            say("  消す：" + md + " の中の、区切りの印で囲んだ省エネの部分だけ（お客様が書いた分は残す）")
+        for md in claude_mds(work):
+            if md not in go and os.path.exists(md) and MD_BEGIN in open(md, encoding="utf-8-sig").read():
+                say("  消す：" + md + " の中の、区切りの印で囲んだ省エネの部分だけ（お客様が書いた分は残す）")
         for p in keep:
             say("  残す：" + p + "（案件フォルダ＝成果物）")
         say("  残す：作業フォルダのほかのファイル（お客様の資料）・Python の部品（ほかのソフトでも使うため）")
@@ -218,9 +223,9 @@ def remove_all(argv):
         say("この一覧を利用者に見せ、選択肢のポップアップで「取り外す／やめる」と聞く。「取り外す」なら、同じ 1 行の最後に --実行 を付けて実行する。")
         return 0
     ng = []
-    md = os.path.join(work, "CLAUDE.md") if work else ""
-    if md and md not in go and md_strip(md):
-        say("OK CLAUDE.md の省エネの部分だけ消した（お客様が書いた分は残した）：" + md)
+    for md in claude_mds(work):
+        if md not in go and md_strip(md):
+            say("OK CLAUDE.md の省エネの部分だけ消した（お客様が書いた分は残した）：" + md)
     left = []
     for p in go:
         rest_ = to_recycle(p)

@@ -36,7 +36,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     work = os.path.abspath(a.work)
     if not os.path.isdir(os.path.join(work, "省エネ設定")):
-        print("NG 作業フォルダ（省エネ設定 のあるフォルダ）を渡す")
+        print("NG 作業フォルダ（初回設定をしたフォルダ）を渡す")
         return 2
     lines = ["# ☀️ 今日やること" + (f"（{a.name}）" if a.name else ""), f"🕒 最終更新：{L.now().strftime('%Y-%m-%d %H:%M')}", ""]
     kg = [r for r in D.kigen_rows(work) if r[0] <= 14 and mine(r[4], a.name)]

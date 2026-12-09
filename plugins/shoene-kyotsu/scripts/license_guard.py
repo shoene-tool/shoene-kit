@@ -161,7 +161,7 @@ def allowed_setup(tool, inp, work):
     setdir = norm(os.path.join(work, "省エネ設定")) + "/"
     if tool in ("Write", "Edit", "MultiEdit"):
         f = norm(inp.get("file_path", ""))
-        return f.startswith(setdir) or f == norm(os.path.join(work, "CLAUDE.md"))
+        return f.startswith(setdir) or f in (norm(os.path.join(work, "CLAUDE.md")), norm(os.path.join(work, ".claude", "CLAUDE.md")))
     if tool in ("Bash", "PowerShell"):
         cmd = inp.get("command", "").strip().replace("${CLAUDE_PLUGIN_ROOT}", "PLUGIN_ROOT")
         if re.search(r"[;&|`$<>\n]", cmd):
@@ -484,11 +484,11 @@ def main():
         sys.exit(0)  # キーの申し込みの補助（発行ページだけ）
     if lic:
         msg = (f"【停止中】契約人数 {lic.get('人数')} 名に対して役割が {len(people)} 名分あるため、すべての作業を止めています。"
-               f"役割を契約人数まで減らすまで、ほかの作業はできません。社員一覧.md から外す人を消し、"
-               f"shoene-setup の「役割を作り直す」（make_roles.py）を実行してください。人数を増やすときは配布元へお申し込みください。")
+               f"役割を契約人数まで減らすまで、ほかの作業はできません。外す人を Claude に伝えてください（Claude が社員の一覧から外し、"
+               f"初回設定の「役割を作り直す」で作り直します）。人数を増やすときは配布元へお申し込みください。")
     else:
-        msg = f"【停止中】{why}。すべての作業を止めています。配布元から受け取ったキーを 省エネ設定/.保護/ライセンス.txt に置いてください。" \
-              "キーがまだ無いときは、shoene-setup の「キーの申し込みの補助」の手順で、ライセンスキー発行ページでの申し込みを手伝えます（ブラウザは発行ページでだけ使えます）。"
+        msg = f"【停止中】{why}。すべての作業を止めています。配布元から受け取ったキーを、この会話に貼ってください（Claude が決まった場所に置きます）。" \
+              "キーがまだ無いときは、Claude がライセンスキー発行ページでの申し込みを手伝えます（初回設定の「キーの申し込みの補助」。ブラウザは発行ページでだけ使えます）。"
     sys.stderr.buffer.write(msg.encode("utf-8"))
     sys.exit(2)
 

@@ -208,7 +208,7 @@ def main(argv):
         return 2
     work = cf.find_work(argv[0])
     if not work:
-        print("作業フォルダ（省エネ設定/ がある所）が見つかりません：" + argv[0])
+        print("作業フォルダ（初回設定をした所）が見つかりません：" + argv[0])
         return 2
     text = build(work)
     if "--show" in argv:

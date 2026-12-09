@@ -37,7 +37,7 @@ COMMON = {"ツール", "お客様", "設計者", "ファイル", "フォルダ",
 
 def memo_files(work):
     out = []
-    for p in (os.path.join(work, "CLAUDE.md"),):
+    for p in (os.path.join(work, ".claude", "CLAUDE.md"), os.path.join(work, "CLAUDE.md")):
         if os.path.exists(p):
             out.append(p)
     for d in (os.path.join(work, "省エネ設定"),):
@@ -161,7 +161,7 @@ def main(argv=None):
         print(f"道具の点検：NG {len(d)}")
         return 1 if d else 0
     if not argv or not os.path.isdir(os.path.join(argv[0], "省エネ設定")):
-        print("NG 作業フォルダ（省エネ設定 のあるフォルダ）を渡す")
+        print("NG 作業フォルダ（初回設定をしたフォルダ）を渡す")
         return 2
     work = os.path.abspath(argv[0])
     rec = L.read_json(record_path(work))
